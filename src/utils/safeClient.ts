@@ -7,14 +7,17 @@
  *
  * - schema validation of every response before it is used,
  * - a per-request timeout and external abort support,
- * - deduplication of concurrent identical requests,
+ * - deduplication of the underlying network operation for concurrent
+ *   identical calls, with independent cancellation and validation per
+ *   subscriber,
  * - cache freshness (a fresh entry is served without a fetch; a stale entry
- *   is served only while offline or when the caller opts into it),
+ *   is served only while offline or when the caller opts into it; the cache
+ *   holds raw payloads, so each caller validates with its own schema),
  * - a bounded retry budget with exponential backoff,
  * - privacy-safe errors: messages never contain URLs, status bodies or raw
  *   response payloads, and requests never send credentials.
  *
- * Nothing sensitive is ever stored: the cache holds validated, typed data
+ * Nothing sensitive is ever stored: the cache holds raw response payloads
  * only, and only in memory.
  */
 
@@ -96,12 +99,25 @@ export type SafeResponse<T> = {
 };
 
 type CacheEntry = {
-  data: unknown;
-  expiry: number;
+  /** Raw parsed JSON, stored before any caller validates it. */
+  raw: unknown;
+  /** When the payload arrived, so each caller can judge freshness itself. */
+  storedAt: number;
 };
 
 const cache = new Map<string, CacheEntry>();
-const inFlightRequests = new Map<string, Promise<SafeResponse<unknown>>>();
+
+/** One in-flight network operation, shared only between compatible callers. */
+type SharedFetch = {
+  /** Raw parsed JSON payload, or the failure of the shared operation. */
+  payload: Promise<unknown>;
+  /** Aborted only when the last subscriber detaches. */
+  controller: AbortController;
+  /** Subscribers still waiting on this operation. */
+  subscribers: number;
+};
+
+const sharedFetches = new Map<string, SharedFetch>();
 
 /** Clears the in-memory cache. Intended for tests. */
 export function clearSafeClientCache(): void {
@@ -112,13 +128,52 @@ function isOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
-function cacheKeyFor(method: string, url: string, body: unknown): string {
-  if (body === undefined) return `${method}:${url}`;
+function serializeHeaders(headers: Record<string, string> | undefined): string {
+  if (headers === undefined) return '';
+  return Object.keys(headers)
+    .sort()
+    .map((name) => `${name}:${headers[name]}`)
+    .join('|');
+}
+
+function serializeBody(body: unknown): string {
+  if (body === undefined) return '';
   try {
-    return `${method}:${url}:${JSON.stringify(body)}`;
+    return JSON.stringify(body);
   } catch {
-    return `${method}:${url}`;
+    return '';
   }
+}
+
+/**
+ * Identity of the response bytes: two calls with the same payload key get the
+ * same JSON back from the server, whatever each caller does with it.
+ */
+function payloadKeyFor(
+  method: string,
+  url: string,
+  body: unknown,
+  headers: Record<string, string> | undefined,
+): string {
+  return `${method}:${url}:${serializeBody(body)}:${serializeHeaders(headers)}`;
+}
+
+/**
+ * Identity of the network operation: the payload identity plus every input
+ * that changes how the fetch itself runs. Only calls with the same network
+ * key share one in-flight request, so a caller never inherits another
+ * caller's timeout, retry budget, headers or validator.
+ */
+function networkKeyFor(
+  method: string,
+  url: string,
+  body: unknown,
+  headers: Record<string, string> | undefined,
+  timeoutMs: number,
+  maxAttempts: number,
+  retryBaseDelayMs: number,
+): string {
+  return `${payloadKeyFor(method, url, body, headers)}:${timeoutMs}:${maxAttempts}:${retryBaseDelayMs}`;
 }
 
 /** Transient failures worth retrying; everything else fails fast. */
@@ -134,10 +189,9 @@ function toSafeClientError(cause: unknown): SafeClientError {
   return new SafeClientError('network');
 }
 
-/** A single round-trip with a hard timeout and external-abort forwarding. */
-async function fetchJsonOnce<T>(
+/** A single round-trip with a hard timeout. Returns the parsed JSON payload. */
+async function fetchRawJsonOnce(
   url: string,
-  validate: (payload: unknown) => T,
   options: {
     method: 'GET' | 'POST';
     headers?: Record<string, string>;
@@ -145,7 +199,7 @@ async function fetchJsonOnce<T>(
     timeoutMs: number;
     signal?: AbortSignal;
   },
-): Promise<T> {
+): Promise<unknown> {
   const { method, headers, body, timeoutMs, signal } = options;
   const controller = new AbortController();
   let timedOut = false;
@@ -193,17 +247,9 @@ async function fetchJsonOnce<T>(
     throw new SafeClientError('http', { status: response.status });
   }
 
-  let payload: unknown;
   try {
-    payload = await response.json();
+    return await response.json();
   } catch {
-    throw new SafeClientError('malformed');
-  }
-
-  try {
-    return validate(payload);
-  } catch (cause) {
-    if (cause instanceof SafeClientError) throw cause;
     throw new SafeClientError('malformed');
   }
 }
@@ -237,9 +283,8 @@ function waitBeforeRetry(
 }
 
 /** A round-trip with a bounded retry budget and exponential backoff. */
-async function runWithRetries<T>(
+async function runRawWithRetries(
   url: string,
-  validate: (payload: unknown) => T,
   options: {
     method: 'GET' | 'POST';
     headers?: Record<string, string>;
@@ -249,13 +294,13 @@ async function runWithRetries<T>(
     retryBaseDelayMs: number;
     signal?: AbortSignal;
   },
-): Promise<T> {
+): Promise<unknown> {
   const { maxAttempts, retryBaseDelayMs, signal } = options;
   let lastError: SafeClientError | undefined;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      return await fetchJsonOnce(url, validate, options);
+      return await fetchRawJsonOnce(url, options);
     } catch (cause) {
       const error = toSafeClientError(cause);
 
@@ -271,14 +316,74 @@ async function runWithRetries<T>(
   throw lastError ?? new SafeClientError('network');
 }
 
+type NetworkOptions = {
+  method: 'GET' | 'POST';
+  headers?: Record<string, string>;
+  body?: unknown;
+  timeoutMs: number;
+  maxAttempts: number;
+  retryBaseDelayMs: number;
+};
+
+/**
+ * Starts the shared network operation for one network key. The raw payload is
+ * cached once it arrives when the starting caller opted into caching; every
+ * subscriber validates it with its own validator.
+ */
+function startSharedFetch(
+  networkKey: string,
+  payloadKey: string,
+  url: string,
+  network: NetworkOptions,
+  cacheTtlMs: number,
+  register: boolean,
+): SharedFetch {
+  const controller = new AbortController();
+  const payload = runRawWithRetries(url, { ...network, signal: controller.signal });
+  const entry: SharedFetch = { payload, controller, subscribers: 0 };
+
+  void payload.then(
+    (raw) => {
+      if (cacheTtlMs > 0) {
+        cache.set(payloadKey, { raw, storedAt: Date.now() });
+      }
+      if (register && sharedFetches.get(networkKey) === entry) {
+        sharedFetches.delete(networkKey);
+      }
+    },
+    () => {
+      if (register && sharedFetches.get(networkKey) === entry) {
+        sharedFetches.delete(networkKey);
+      }
+    },
+  );
+
+  if (register) {
+    sharedFetches.set(networkKey, entry);
+  }
+  return entry;
+}
+
+/** Validates a payload with one caller's validator; failures are 'malformed'. */
+function validatePayload<T>(raw: unknown, validate: (payload: unknown) => T): T {
+  try {
+    return validate(raw);
+  } catch (cause) {
+    if (cause instanceof SafeClientError) throw cause;
+    throw new SafeClientError('malformed');
+  }
+}
+
 /**
  * Fetches JSON and validates it against a schema before returning it.
  *
  * A fresh cached entry is returned without a fetch. While offline, a stale
- * cached entry is returned instead of throwing. Concurrent identical calls
- * share one in-flight request. Failures are reported as `SafeClientError`
- * with a privacy-safe message — the URL and the raw response are never
- * included.
+ * cached entry is returned instead of throwing. Concurrent calls whose
+ * network operation is identical share one in-flight fetch, but each caller
+ * validates the shared payload with its own validator and cancels
+ * independently: aborting one caller never aborts the fetch for the others.
+ * Failures are reported as `SafeClientError` with a privacy-safe message —
+ * the URL and the raw response are never included.
  */
 export async function requestJson<T>(
   url: string,
@@ -298,63 +403,102 @@ export async function requestJson<T>(
     dedupe = true,
   } = options;
 
-  const key = cacheKeyFor(method, url, body);
-  const cached = cacheTtlMs > 0 ? cache.get(key) : undefined;
-  const fresh = cached !== undefined && Date.now() < cached.expiry;
+  const payloadKey = payloadKeyFor(method, url, body, headers);
+  const cached = cacheTtlMs > 0 ? cache.get(payloadKey) : undefined;
+  const fresh = cached !== undefined && Date.now() - cached.storedAt < cacheTtlMs;
 
   if (fresh) {
-    return { data: cached.data as T, stale: false, fromCache: true };
+    return { data: validatePayload(cached.raw, validate), stale: false, fromCache: true };
   }
 
   if (isOffline()) {
     if (cached !== undefined) {
-      return { data: cached.data as T, stale: true, fromCache: true };
+      return { data: validatePayload(cached.raw, validate), stale: true, fromCache: true };
     }
     throw new SafeClientError('offline');
   }
 
-  if (dedupe) {
-    const inFlight = inFlightRequests.get(key);
-    if (inFlight !== undefined) {
-      return inFlight as Promise<SafeResponse<T>>;
-    }
-  }
-
-  const promise = runWithRetries<T>(url, validate, {
+  const networkKey = networkKeyFor(
+    method,
+    url,
+    body,
+    headers,
+    timeoutMs,
+    maxAttempts,
+    retryBaseDelayMs,
+  );
+  const network: NetworkOptions = {
     method,
     headers,
     body,
     timeoutMs,
     maxAttempts,
     retryBaseDelayMs,
-    signal,
-  }).then(
-    (data) => {
-      if (cacheTtlMs > 0) {
-        cache.set(key, { data, expiry: Date.now() + cacheTtlMs });
-      }
-      return { data, stale: false, fromCache: false };
-    },
+  };
+
+  let entry: SharedFetch;
+  if (dedupe) {
+    const existing = sharedFetches.get(networkKey);
+    entry = existing ?? startSharedFetch(networkKey, payloadKey, url, network, cacheTtlMs, true);
+  } else {
+    entry = startSharedFetch(networkKey, payloadKey, url, network, cacheTtlMs, false);
+  }
+
+  entry.subscribers += 1;
+  let detached = false;
+  const detach = () => {
+    if (detached) return;
+    detached = true;
+    entry.subscribers -= 1;
+    // The shared fetch is aborted only when no subscriber is left waiting.
+    if (entry.subscribers === 0) {
+      entry.controller.abort();
+    }
+  };
+
+  // This subscriber's own outcome: the shared raw payload, validated with
+  // this caller's validator and subject to this caller's stale policy.
+  const outcome: Promise<SafeResponse<T>> = entry.payload.then(
+    (raw) => ({ data: validatePayload(raw, validate), stale: false, fromCache: false }),
     (error: unknown) => {
       if (serveStaleOnError && cached !== undefined) {
-        return { data: cached.data as T, stale: true, fromCache: true };
+        try {
+          return { data: validatePayload(cached.raw, validate), stale: true, fromCache: true };
+        } catch {
+          // The stale entry does not satisfy this caller's contract.
+        }
       }
       throw error;
     },
   );
 
-  if (dedupe) {
-    inFlightRequests.set(key, promise as Promise<SafeResponse<unknown>>);
-    // Drop the entry once it settles so later calls fetch again.
-    void promise.then(
-      () => {
-        inFlightRequests.delete(key);
-      },
-      () => {
-        inFlightRequests.delete(key);
-      },
-    );
+  if (signal === undefined) {
+    void outcome.then(detach, detach);
+    return outcome;
   }
 
-  return promise;
+  if (signal.aborted) {
+    detach();
+    throw new SafeClientError('aborted');
+  }
+
+  return new Promise<SafeResponse<T>>((resolve, reject) => {
+    const onAbort = () => {
+      detach();
+      reject(new SafeClientError('aborted'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    outcome.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        detach();
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        detach();
+        reject(error);
+      },
+    );
+  });
 }

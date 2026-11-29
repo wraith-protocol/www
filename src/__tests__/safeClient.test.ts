@@ -34,11 +34,9 @@ function hangingFetch() {
           reject(new DOMException('Aborted', 'AbortError'));
           return;
         }
-        signal?.addEventListener(
-          'abort',
-          () => reject(new DOMException('Aborted', 'AbortError')),
-          { once: true },
-        );
+        signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), {
+          once: true,
+        });
       }),
   );
   vi.stubGlobal('fetch', fetchMock);
@@ -253,6 +251,156 @@ describe('requestJson', () => {
 
     expect(calls).toBe(1);
     expect(first).toEqual(second);
+  });
+
+  it('lets one subscriber abort while the other still completes', async () => {
+    let resolveFetch!: (response: Response) => void;
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+
+    const first = requestJson(STATUS_URL, validateValue, {
+      signal: firstController.signal,
+      cacheTtlMs: 0,
+    });
+    const second = requestJson(STATUS_URL, validateValue, {
+      signal: secondController.signal,
+      cacheTtlMs: 0,
+    });
+    const firstAssertion = expect(first).rejects.toMatchObject({ kind: 'aborted' });
+
+    // The first subscriber unmounts; the shared fetch must keep running.
+    firstController.abort();
+    resolveFetch(jsonResponse({ value: 5 }));
+
+    await expect(second).resolves.toEqual({
+      data: { value: 5 },
+      stale: false,
+      fromCache: false,
+    });
+    await firstAssertion;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('aborts the shared fetch only when every subscriber has detached', async () => {
+    let fetchSignal: AbortSignal | null | undefined;
+    const fetchMock = vi.fn(
+      (_url: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          fetchSignal = init?.signal;
+          if (init?.signal?.aborted) {
+            reject(new DOMException('Aborted', 'AbortError'));
+            return;
+          }
+          init?.signal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('Aborted', 'AbortError')),
+            { once: true },
+          );
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+
+    const first = requestJson(STATUS_URL, validateValue, {
+      signal: firstController.signal,
+      cacheTtlMs: 0,
+    });
+    const second = requestJson(STATUS_URL, validateValue, {
+      signal: secondController.signal,
+      cacheTtlMs: 0,
+    });
+    const firstAssertion = expect(first).rejects.toMatchObject({ kind: 'aborted' });
+    const secondAssertion = expect(second).rejects.toMatchObject({ kind: 'aborted' });
+
+    firstController.abort();
+    expect(fetchSignal?.aborted).toBe(false);
+
+    secondController.abort();
+    expect(fetchSignal?.aborted).toBe(true);
+
+    await firstAssertion;
+    await secondAssertion;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('validates the shared payload with each subscriber\u2019s own validator', async () => {
+    const fetchMock = mockFetch(async () => jsonResponse({ value: 1 }));
+
+    const first = requestJson(STATUS_URL, validateValue, { cacheTtlMs: 0 });
+    const second = requestJson(
+      STATUS_URL,
+      () => {
+        throw new Error('wrong shape');
+      },
+      { cacheTtlMs: 0 },
+    );
+
+    await expect(first).resolves.toEqual({
+      data: { value: 1 },
+      stale: false,
+      fromCache: false,
+    });
+    await expect(second).rejects.toMatchObject({ kind: 'malformed' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not serve one caller\u2019s validated cache entry to a different validator', async () => {
+    const fetchMock = mockFetch(async () => jsonResponse({ value: 1 }));
+
+    await requestJson(STATUS_URL, validateValue, { cacheTtlMs: 60_000 });
+    const error = await requestJson(
+      STATUS_URL,
+      () => {
+        throw new Error('wrong shape');
+      },
+      { cacheTtlMs: 60_000 },
+    ).catch((cause: unknown) => cause);
+
+    expect(error).toMatchObject({ kind: 'malformed' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not share a fetch between calls with different headers', async () => {
+    const fetchMock = mockFetch(async () => jsonResponse({ value: 1 }));
+
+    const [first, second] = await Promise.all([
+      requestJson(STATUS_URL, validateValue, {
+        headers: { 'X-Tenant': 'alpha' },
+        cacheTtlMs: 0,
+      }),
+      requestJson(STATUS_URL, validateValue, {
+        headers: { 'X-Tenant': 'beta' },
+        cacheTtlMs: 0,
+      }),
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      STATUS_URL,
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Tenant': 'alpha' }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      STATUS_URL,
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Tenant': 'beta' }),
+      }),
+    );
+    expect(first).toEqual({ data: { value: 1 }, stale: false, fromCache: false });
+    expect(second).toEqual({ data: { value: 1 }, stale: false, fromCache: false });
   });
 });
 
