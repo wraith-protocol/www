@@ -26,7 +26,7 @@
   </url>
   <url>
     <loc>https://usewraith.xyz/use-cases/calculator</loc>
-    <lastmod>2026-08-31</lastmod>
+    <lastmod>2026-11-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -56,13 +56,13 @@
   </url>
   <url>
     <loc>https://usewraith.xyz/press</loc>
-    <lastmod>2026-10-20</lastmod>
+    <lastmod>2026-11-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://usewraith.xyz/terms</loc>
-    <lastmod>2026-10-18</lastmod>
+    <lastmod>2026-11-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -209,6 +209,12 @@
     <priority>1.0</priority>
   </url>
   <url>
+    <loc>https://usewraith.xyz/es/case-studies</loc>
+    <lastmod>2026-10-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://usewraith.xyz/es/stellar</loc>
     <lastmod>2026-10-22</lastmod>
     <changefreq>weekly</changefreq>
@@ -222,12 +228,6 @@
   </url>
   <url>
     <loc>https://usewraith.xyz/es/blog</loc>
-    <lastmod>2026-11-19</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://usewraith.xyz/es/case-studies</loc>
     <lastmod>2026-10-04</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -237,6 +237,12 @@
     <lastmod>2026-11-25</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://usewraith.xyz/pt/case-studies</loc>
+    <lastmod>2026-10-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://usewraith.xyz/pt/stellar</loc>
@@ -252,12 +258,6 @@
   </url>
   <url>
     <loc>https://usewraith.xyz/pt/blog</loc>
-    <lastmod>2026-11-19</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://usewraith.xyz/pt/case-studies</loc>
     <lastmod>2026-10-04</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>

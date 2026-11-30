@@ -26,8 +26,8 @@
     { "host": "soroswap.finance" },
     {
       "host": "xbull.app",
-      "acceptError": ["EPROTO"],
-      "reason": "Cloudflare aborts the TLS handshake (SSL alert 80) for datacenter egress, so CI never receives an HTTP answer to judge; the page itself is served normally elsewhere."
+      "skipRequest": true,
+      "reason": "The origin rejects automated TLS handshakes with a tlsv1 internal-error alert, so a request cannot tell a live link from a broken one."
     },
     { "host": "plausible.io" },
     { "host": "fonts.google.com" },
