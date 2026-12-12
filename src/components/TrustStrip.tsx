@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useInView } from '../hooks/useInView';
 import { trackOutbound } from '../utils/track';
+import { RequestError, requestJson } from '../utils/requestClient';
 import trustData from '../data/trust.json';
 
 type AuditStatus = 'verified' | 'scheduled';
@@ -23,6 +24,21 @@ const statusText: Record<AuditStatus, string> = {
 };
 
 const uptimeApiUrl = import.meta.env.VITE_UPTIME_API_URL || '';
+const UPTIME_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function parseUptime(payload: unknown): string {
+  if (typeof payload !== 'object' || payload === null || !('uptimePercent' in payload)) {
+    throw new RequestError('malformed', 'Uptime response is missing uptimePercent');
+  }
+
+  const raw = (payload as { uptimePercent: unknown }).uptimePercent;
+  const percent = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+    throw new RequestError('malformed', 'Uptime response has an invalid uptimePercent');
+  }
+
+  return typeof raw === 'string' ? raw : String(percent);
+}
 
 function initials(label: string): string {
   return label
@@ -44,30 +60,26 @@ export default function TrustStrip() {
 
   useEffect(() => {
     if (!uptimeApiUrl) return;
-    let cancelled = false;
+    const controller = new AbortController();
 
-    async function loadUptime() {
-      try {
-        const res = await fetch(uptimeApiUrl, { headers: { Accept: 'application/json' } });
-        if (!res.ok) throw new Error('Uptime endpoint unavailable');
-        const payload: unknown = await res.json();
-        const percent =
-          payload && typeof payload === 'object' && 'uptimePercent' in payload
-            ? String((payload as { uptimePercent: unknown }).uptimePercent)
-            : null;
-        if (!cancelled && percent) {
-          setUptimePercent(percent);
-          setUptimeLoaded(true);
-        }
-      } catch {
+    requestJson({
+      url: uptimeApiUrl,
+      key: 'uptime',
+      signal: controller.signal,
+      cacheTtlMs: UPTIME_CACHE_TTL_MS,
+      allowStaleOnError: true,
+      parse: parseUptime,
+    })
+      .then((percent) => {
+        setUptimePercent(percent);
+        setUptimeLoaded(true);
+      })
+      .catch(() => {
         // Keep the static fallback from trust.json — no visible change, no layout shift.
-      }
-    }
-
-    void loadUptime();
+      });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, []);
 
