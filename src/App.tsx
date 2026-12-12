@@ -7,6 +7,7 @@ import Features from './components/Features';
 import Layout from './components/Layout';
 import TrustStrip from './components/TrustStrip';
 import PartnerStrip from './components/PartnerStrip';
+import { RouteBoundary, RouteLoading, SectionLoading } from './components/RouteBoundary';
 import { ThemeProvider } from './context/ThemeContext';
 import { usePageSeo } from './utils/seo';
 import { changeLocale, type Locale } from './i18n';
@@ -104,7 +105,7 @@ function Home() {
         <Hero />
         <TrustStrip />
         <Features />
-        <Suspense fallback={null}>
+        <Suspense fallback={<SectionLoading label="Loading homepage sections" />}>
           <StealthAnimation />
           <Architecture />
           <ForDevelopers />
@@ -118,10 +119,19 @@ function Home() {
         </Suspense>
         <PartnerStrip />
       </main>
-      <Suspense fallback={null}>
+      <Suspense fallback={<SectionLoading label="Loading footer" />}>
         <Footer />
       </Suspense>
     </div>
+  );
+}
+
+function AppRouteBoundary({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  return (
+    <RouteBoundary resetKey={pathname} fallback={<RouteLoading />}>
+      {children}
+    </RouteBoundary>
   );
 }
 
@@ -130,7 +140,7 @@ export default function App() {
     <ThemeProvider>
       <BrowserRouter>
         <LocaleSync />
-        <Suspense fallback={null}>
+        <AppRouteBoundary>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/faq" element={<Faq />} />
@@ -370,7 +380,7 @@ export default function App() {
               </>
             ))}
           </Routes>
-        </Suspense>
+        </AppRouteBoundary>
       </BrowserRouter>
     </ThemeProvider>
   );
