@@ -94,7 +94,7 @@ export default function Vitals() {
           <div className="flex flex-col gap-4 border-b border-outline-variant pb-8">
             <div className="flex items-center justify-between flex-wrap gap-4">
               <span className="font-mono text-[10px] font-semibold uppercase tracking-[2px] text-outline">
-                Transparency & Performance
+                Transparency & Performance · {selectedLocale === 'all' ? 'Synthetic fixture data' : 'Synthetic fixture data (' + selectedLocale.toUpperCase() + ')'}
               </span>
               {/* DNT Status Badge */}
               <div
@@ -379,15 +379,21 @@ export default function Vitals() {
               )}
             </div>
 
-            {/* X-Axis Date Labels */}
-            <div className="flex items-center justify-between px-1 font-mono text-[11px] text-outline">
-              <span>{points[0]?.formattedDate}</span>
-              <span>{points[14]?.formattedDate}</span>
-              <span>{points[29]?.formattedDate}</span>
+              {/* X-Axis Date Labels */}
+              <div className="flex items-center justify-between px-1 font-mono text-[11px] text-outline">
+                <span>{points[0]?.formattedDate}</span>
+                <span>{points[14]?.formattedDate}</span>
+                <span>{points[29]?.formattedDate}</span>
+              </div>
+              <p className="font-body text-xs text-on-surface-variant mt-2">
+                {' '}
+                <span className="font-mono text-[10px] uppercase tracking-[1px] text-outline">
+                  Fixture data — not production RUM
+                </span>
+              </p>
             </div>
-          </div>
 
-          {/* Conversion Tiles (synthetic fixtures) */}
+            {/* Conversion Tiles (synthetic fixtures) */}
           <div
             className="flex flex-col gap-4 border border-outline-variant bg-surface p-6"
             aria-label="Conversion events (trailing 30 days)"
