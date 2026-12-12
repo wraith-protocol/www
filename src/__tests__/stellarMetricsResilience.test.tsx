@@ -163,9 +163,13 @@ describe('concurrency budget', () => {
     let active = 0;
     let maxActive = 0;
 
+    // Distinct day/week/retained windows so the three range queries are not
+    // deduplicated into a single in-flight request.
+    const wideHealth = { latestLedger: 200_000, oldestLedger: 1, ledgerRetentionWindow: 200_000 };
+
     const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as RpcBody;
-      if (body.method === 'getHealth') return rpcOk(body.id, healthResult);
+      if (body.method === 'getHealth') return rpcOk(body.id, wideHealth);
 
       active += 1;
       maxActive = Math.max(maxActive, active);
