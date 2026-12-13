@@ -31,7 +31,9 @@
     "generate:og": "node scripts/generate-og.mjs",
     "validate:jsonld": "tsx scripts/validate-jsonld.mjs",
     "validate:content": "tsx scripts/validate-content.ts",
-    "prepare": "husky"
+    "prepare": "husky",
+    "typecheck:server": "tsc -p tsconfig.server.json",
+    "check:serverless-types": "node scripts/check-serverless-types.mjs"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^13.3.0",

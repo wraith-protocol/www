@@ -25,6 +25,11 @@ jobs:
       - run: pnpm build
       - run: pnpm test
 
+      # `api/**` is deployed by Vercel outside the app build, so it needs its own
+      # type-check; the same job also proves the gate rejects an invalid handler.
+      - name: Type-check serverless handlers
+        run: pnpm check:serverless-types
+
   build:
     runs-on: ubuntu-latest
     steps:
