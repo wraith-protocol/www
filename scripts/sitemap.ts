@@ -151,6 +151,25 @@ export function gitLastModified(...repoPaths: string[]): string | undefined {
 }
 
 /**
+ * Whether this checkout is shallow. In a shallow clone gitLastModified()
+ * returns the boundary commit's date for paths it never touched in the
+ * visible history, so generated lastmod values differ from a full clone
+ * (the CI build job checks out with fetch-depth: 0).
+ */
+export function isShallowRepository(): boolean {
+  try {
+    const result = execFileSync('git', ['rev-parse', '--is-shallow-repository'], {
+      cwd: rootDir,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      encoding: 'utf8',
+    }).trim();
+    return result === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Parse frontmatter block from a Markdown/MDX file into typed fields.
  */
 export function parseFrontmatter(filePath: string): ParsedFrontmatter {
@@ -836,6 +855,18 @@ export function main(): void {
   const checkMode = process.argv.includes('--check');
 
   try {
+    if (isShallowRepository()) {
+      if (checkMode) {
+        console.error(
+          'check: shallow git clone detected — lastmod dates would be derived from the shallow boundary commit. Run `git fetch --unshallow` (CI uses fetch-depth: 0) and retry.',
+        );
+        process.exit(1);
+      }
+      console.warn(
+        'warning: shallow git clone detected — generated lastmod dates may differ from a full clone. Run `git fetch --unshallow` before committing public/sitemap.xml.',
+      );
+    }
+
     const { routes, xml } = generateSitemapArtifact();
 
     if (checkMode) {

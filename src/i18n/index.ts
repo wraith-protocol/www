@@ -7,11 +7,55 @@ import pt from './pt.json';
 export const SUPPORTED_LOCALES = ['en', 'es', 'pt'] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 
+const STORAGE_KEY = 'wraith-locale';
+
+// Last locale chosen in this session. Set before any persistence attempt so a
+// language switch survives denied storage; also the only storage available
+// during SSR, where `localStorage` does not exist.
+let volatileLocale: Locale | null = null;
+
+function isSupportedLocale(value: unknown): value is Locale {
+  return typeof value === 'string' && (SUPPORTED_LOCALES as readonly string[]).includes(value);
+}
+
+function getStorage(): Storage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const localeStorage = {
+  get(): string | null {
+    if (volatileLocale !== null) return volatileLocale;
+    try {
+      return getStorage()?.getItem(STORAGE_KEY) ?? null;
+    } catch {
+      return null;
+    }
+  },
+  set(locale: Locale): void {
+    volatileLocale = locale;
+    try {
+      getStorage()?.setItem(STORAGE_KEY, locale);
+    } catch {
+      // Persistence denied (private mode, quota, blocked storage). The
+      // in-memory value above keeps the switch working for this session.
+    }
+  },
+};
+
 function detectLocale(): Locale {
-  const saved = localStorage.getItem('wraith-locale') as Locale | null;
-  if (saved && (SUPPORTED_LOCALES as readonly string[]).includes(saved)) return saved;
-  const browser = navigator.language.split('-')[0] as Locale;
-  if ((SUPPORTED_LOCALES as readonly string[]).includes(browser)) return browser;
+  const saved = localeStorage.get();
+  if (isSupportedLocale(saved)) return saved;
+
+  try {
+    const browser = globalThis.navigator?.language?.split('-')[0];
+    if (isSupportedLocale(browser)) return browser;
+  } catch {
+    // No navigator (SSR): fall through to the default locale.
+  }
   return 'en';
 }
 
@@ -27,7 +71,8 @@ i18n.use(initReactI18next).init({
 });
 
 export function changeLocale(lang: Locale): void {
-  localStorage.setItem('wraith-locale', lang);
+  if (!isSupportedLocale(lang)) return;
+  localeStorage.set(lang);
   void i18n.changeLanguage(lang);
 }
 
