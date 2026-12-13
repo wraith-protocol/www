@@ -849,6 +849,17 @@ export function main(): void {
         console.error(
           'check: public/sitemap.xml is stale — run pnpm generate:sitemap and commit the result',
         );
+        const currentLines = current.split('\n');
+        const generatedLines = xml.split('\n');
+        let diffCount = 0;
+        const maxLines = Math.max(currentLines.length, generatedLines.length);
+        for (let i = 0; i < maxLines && diffCount < 60; i++) {
+          if (currentLines[i] !== generatedLines[i]) {
+            console.error(`  line ${i + 1}: tracked=${JSON.stringify(currentLines[i])}`);
+            console.error(`  line ${i + 1}: generated=${JSON.stringify(generatedLines[i])}`);
+            diffCount++;
+          }
+        }
         process.exit(1);
       }
       console.log(`sitemap.xml is up-to-date (${routes.length} routes).`);
