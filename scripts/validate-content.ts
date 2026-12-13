@@ -633,6 +633,114 @@ function validateBlogPosts(file: string): void {
 
 // ── trust.json ─────────────────────────────────────────────────────────────
 
+const AUDIT_STATUSES = ['verified', 'scheduled', 'unverified'] as const;
+const SITE_HOST = 'usewraith.xyz';
+const PLACEHOLDER_HOSTS = ['example.com', 'example.org', 'example.net', 'localhost'];
+const COMPLETED_AUDIT_CLAIM =
+  /\b(?:audited|attested|certified|completed|passed|verified|no findings)\b/i;
+
+function urlHost(value: unknown): string | null {
+  if (!isString(value)) return null;
+  try {
+    return new URL(value).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function isSelfReferentialUrl(value: unknown): boolean {
+  const host = urlHost(value);
+  return host === SITE_HOST || (host !== null && host.endsWith(`.${SITE_HOST}`));
+}
+
+function isPlaceholderUrl(value: unknown): boolean {
+  const host = urlHost(value);
+  return host !== null && PLACEHOLDER_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+}
+
+function validateTrustAuditItem(ctx: Ctx, item: Record<string, unknown>): void {
+  requireNonEmpty(ctx, item, 'label');
+  requireOneOf(ctx, item, 'status', AUDIT_STATUSES);
+  requireNonEmpty(ctx, item, 'detail');
+  optionalUrl(ctx, item, 'link');
+
+  if (item['status'] === 'scheduled') {
+    if (isString(item['detail']) && COMPLETED_AUDIT_CLAIM.test(item['detail'])) {
+      fail(
+        ctx,
+        `scheduled claim must not assert a completed audit (detail: ${JSON.stringify(item['detail'])})`,
+      );
+    }
+    return;
+  }
+
+  if (item['status'] !== 'verified') return;
+
+  // A verified badge is a public trust claim: it needs dated, independently
+  // checkable evidence, not a link back to our own pages.
+  const evidence = item['evidence'];
+  if (!isObject(evidence)) {
+    fail(ctx, 'verified claim requires an "evidence" object');
+    return;
+  }
+
+  const ectx: Ctx = { file: ctx.file, record: `${ctx.record} evidence` };
+  requireNonEmpty(ectx, evidence, 'subject');
+  requireUrl(ectx, evidence, 'url');
+  requireIsoDate(ectx, evidence, 'verifiedAt');
+
+  if (isUrl(evidence['url'])) {
+    if (new URL(evidence['url'] as string).protocol !== 'https:') {
+      fail(ectx, `evidence URL must use https (got ${JSON.stringify(evidence['url'])})`);
+    }
+    if (isSelfReferentialUrl(evidence['url'])) {
+      fail(
+        ectx,
+        `evidence URL must not point back to ${SITE_HOST} (got ${JSON.stringify(evidence['url'])})`,
+      );
+    }
+    if (isPlaceholderUrl(evidence['url'])) {
+      fail(ectx, `evidence URL must not be a placeholder (got ${JSON.stringify(evidence['url'])})`);
+    }
+  }
+
+  if (isSelfReferentialUrl(item['link'])) {
+    fail(
+      ctx,
+      `verified claim link must not point back to ${SITE_HOST} (got ${JSON.stringify(item['link'])})`,
+    );
+  }
+
+  const policy = evidence['freshnessPolicy'];
+  if (!isObject(policy)) {
+    fail(ectx, 'field "freshnessPolicy" must be an object with a "maxAgeDays" number');
+    return;
+  }
+
+  requireNumber(ectx, policy, 'maxAgeDays');
+  const maxAgeDays = policy['maxAgeDays'];
+  if (isNumber(maxAgeDays) && maxAgeDays <= 0) {
+    fail(ectx, `field "freshnessPolicy.maxAgeDays" must be greater than 0 (got ${maxAgeDays})`);
+    return;
+  }
+
+  if (isIsoDate(evidence['verifiedAt']) && isNumber(maxAgeDays) && maxAgeDays > 0) {
+    const verifiedAt = Date.parse(evidence['verifiedAt'] as string);
+    const ageDays = (Date.now() - verifiedAt) / 86_400_000;
+    if (ageDays < 0) {
+      fail(
+        ectx,
+        `field "verifiedAt" must not be in the future (got ${JSON.stringify(evidence['verifiedAt'])})`,
+      );
+    } else if (ageDays > maxAgeDays) {
+      fail(
+        ectx,
+        `evidence is stale: verified ${Math.floor(ageDays)} day(s) ago exceeds freshnessPolicy.maxAgeDays=${maxAgeDays}`,
+      );
+    }
+  }
+}
+
 function validateTrust(file: string): void {
   const raw = loadJson(file);
   if (!isObject(raw)) {
@@ -655,12 +763,19 @@ function validateTrust(file: string): void {
         });
       } else {
         (audits['items'] as unknown[]).forEach((item, i) => {
-          if (!isObject(item)) return;
-          const ctx: Ctx = { file: relPath(file), record: `audits.items[${i}]` };
-          requireNonEmpty(ctx, item, 'label');
-          requireNonEmpty(ctx, item, 'status');
-          requireNonEmpty(ctx, item, 'detail');
-          optionalUrl(ctx, item, 'link');
+          if (!isObject(item)) {
+            failures.push({
+              file: relPath(file),
+              record: `audits.items[${i}]`,
+              message: 'must be an object',
+            });
+            return;
+          }
+          const ctx: Ctx = {
+            file: relPath(file),
+            record: `audits.items[${i}] label="${item['label']}"`,
+          };
+          validateTrustAuditItem(ctx, item);
         });
       }
     }

@@ -10,8 +10,8 @@
       },
       {
         "label": "TEE Attestation",
-        "status": "verified",
-        "detail": "AI agents run inside Phala Network Intel TDX enclaves",
+        "status": "unverified",
+        "detail": "Attestation record pending publication",
         "link": "https://usewraith.xyz/security"
       }
     ]
