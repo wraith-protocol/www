@@ -486,7 +486,18 @@ describe('production security headers across pages, feeds, assets, and API route
   });
 
   it('serves HTML pages and SPA fallback routes with PAGE_SECURITY_HEADERS and JSON-LD intact', async () => {
-    for (const route of ['/', '/stellar', '/blog/wave-7-kickoff', '/spa-client-route']) {
+    for (const route of [
+      '/',
+      '/stellar',
+      '/terms',
+      '/blog/wave-7-kickoff',
+      '/blog/tag/privacy',
+      '/blog/author/lena-vogt',
+      '/case-studies/payroll-processor',
+      '/es/stellar',
+      '/es/blog/wave-7-kickoff',
+      '/pt/case-studies/payroll-processor',
+    ]) {
       const response = await get(`${targetBaseUrl}${route}`);
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toContain('text/html');
@@ -497,6 +508,40 @@ describe('production security headers across pages, feeds, assets, and API route
 
       const html = await response.text();
       expect(html).toContain('<script type="application/ld+json">');
+    }
+  });
+
+  it('returns a real HTTP 404 with a useful NotFound body for unknown pages', async () => {
+    for (const route of [
+      '/nonexistent',
+      '/spa-client-route',
+      '/blog/nonexistent-post',
+      '/blog/tag/not-a-tag',
+      '/case-studies/nonexistent',
+      '/es/nonexistent',
+      '/es/privacy',
+      '/en/stellar',
+    ]) {
+      const response = await get(`${targetBaseUrl}${route}`);
+      expect(response.status, `${route} must be 404`).toBe(404);
+      expect(response.headers.get('content-type')).toContain('text/html');
+      expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+      expectCommonSecurityHeaders(response, PAGE_SECURITY_HEADERS);
+
+      const html = await response.text();
+      expect(html, route).toContain('404 - Page Not Found');
+      expect(html, route).toContain('<a href="/">Home</a>');
+      // A missing page has no canonical URL.
+      expect(html, route).not.toContain('rel="canonical"');
+    }
+  });
+
+  it('keeps asset misses at 404 without serving the SPA shell', async () => {
+    for (const route of ['/assets/missing-bundle.js', '/og/missing.png', '/missing.css']) {
+      const response = await get(`${targetBaseUrl}${route}`);
+      expect(response.status, `${route} must stay 404`).toBe(404);
+      // An asset miss must not be answered with the SPA shell.
+      expect(await response.text(), route).not.toContain('<div id="root">');
     }
   });
 

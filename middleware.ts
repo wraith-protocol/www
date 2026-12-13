@@ -7,6 +7,7 @@ import {
   OG_LOCALE_TAGS,
 } from './src/utils/og-metadata';
 import { ARCHIVE_ROBOTS_NOINDEX, isArchivePath } from './src/utils/blog-archives';
+import { buildNotFoundHtml, classifyPageRequest, NOT_FOUND_ROBOTS } from './src/utils/route-policy';
 import { PAGE_SECURITY_HEADERS } from './src/utils/security-headers';
 
 export const config = {
@@ -39,6 +40,19 @@ function escapeHtmlAttr(value: string): string {
 
 export default async function middleware(request: Request) {
   const url = new URL(request.url);
+
+  // Unknown pages get a real HTTP 404 at the edge, for bots and browsers
+  // alike, instead of the SPA shell with status 200. API and asset paths
+  // pass through untouched: existing files serve 200 downstream and
+  // misses there are already 404s.
+  if (classifyPageRequest(url.pathname) === 'unknown-page') {
+    const headers = new Headers(PAGE_SECURITY_HEADERS);
+    headers.set('content-type', 'text/html; charset=UTF-8');
+    headers.set('x-robots-tag', NOT_FOUND_ROBOTS);
+    headers.set('cache-control', 'no-store');
+    return new Response(buildNotFoundHtml(url.pathname), { status: 404, headers });
+  }
+
   const userAgent = request.headers.get('user-agent')?.toLowerCase() || '';
 
   const isBot = BOT_USER_AGENTS.some((bot) => userAgent.includes(bot));

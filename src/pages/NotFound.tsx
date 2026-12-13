@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { trackOutbound } from '../utils/track';
 import Footer from '../components/Footer';
@@ -49,6 +50,11 @@ export default function NotFound() {
 
   return (
     <div className="min-h-screen bg-surface text-on-surface" data-page="not-found">
+      <Helmet>
+        <title>Page Not Found - Wraith Protocol</title>
+        {/* A missing page has no canonical URL and must not be indexed. */}
+        <meta name="robots" content="noindex, nofollow" />
+      </Helmet>
       <header className="flex items-center justify-between px-6 py-5 md:px-12">
         <Link to="/" className="flex items-center gap-3">
           <img src="/logo.png" alt="Wraith" width={30} height={24} className="h-6 opacity-90" />

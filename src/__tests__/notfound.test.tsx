@@ -39,6 +39,21 @@ describe('custom 404 page', () => {
     );
   });
 
+  it('sets a noindex title and no canonical link', async () => {
+    window.history.replaceState({}, '', '/missing');
+
+    render(<App />);
+
+    await screen.findByRole('heading', { level: 1, name: /too stealth for us/i });
+
+    expect(document.title).toBe('Page Not Found - Wraith Protocol');
+    expect(document.querySelector('meta[name="robots"]')).toHaveAttribute(
+      'content',
+      'noindex, nofollow',
+    );
+    expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+  });
+
   it('has no axe violations', async () => {
     window.history.replaceState({}, '', '/missing');
 

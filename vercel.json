@@ -167,7 +167,359 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|press-kit/).*)",
+      "source": "/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/faq",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/faq/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/privacy/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/use-cases",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/use-cases/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/use-cases/calculator",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/use-cases/calculator/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/roadmap",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/roadmap/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/case-studies",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/case-studies/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/stellar",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/stellar/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/careers",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/careers/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/press",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/press/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/terms/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/about/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/blog",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/blog/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/chains",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/chains/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/contributors",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/contributors/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/ecosystem",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/ecosystem/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/governance",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/governance/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/grants",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/grants/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/newsletter",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/newsletter/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/security",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/security/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/status",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/status/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/threat-model",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/threat-model/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/vitals",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/vitals/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/stellar",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/stellar/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/grants",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/grants/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/blog",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/blog/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/case-studies",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/case-studies/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/stellar",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/stellar/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/grants",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/grants/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/blog",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/blog/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/case-studies",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/case-studies/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/blog/:slug",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/blog/:slug/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/blog/tag/:tagSlug",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/blog/tag/:tagSlug/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/blog/author/:authorId",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/blog/author/:authorId/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/case-studies/:slug",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/case-studies/:slug/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/blog/:slug",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/blog/:slug/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/blog/tag/:tagSlug",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/blog/tag/:tagSlug/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/blog/author/:authorId",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/blog/author/:authorId/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/case-studies/:slug",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/es/case-studies/:slug/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/blog/:slug",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/blog/:slug/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/blog/tag/:tagSlug",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/blog/tag/:tagSlug/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/blog/author/:authorId",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/blog/author/:authorId/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/case-studies/:slug",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pt/case-studies/:slug/",
       "destination": "/index.html"
     }
   ]

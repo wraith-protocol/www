@@ -64,64 +64,86 @@ describe('middleware: bot detection', () => {
     expect(response).toBeUndefined();
   });
 
-  it('bypasses non-bot requests on all routes', async () => {
+  it('bypasses non-bot requests on valid routes', async () => {
+    const { response } = await makeRequest(
+      '/blog/wave-7-kickoff',
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+      '<html lang="en"><head></head></html>',
+    );
+    expect(response).toBeUndefined();
+  });
+
+  it('answers non-bot requests for unknown routes with a real 404', async () => {
     const { response } = await makeRequest(
       '/blog/my-post',
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
       '<html lang="en"><head></head></html>',
     );
-    expect(response).toBeUndefined();
+    expect(response).not.toBeUndefined();
+    expect(response!.status).toBe(404);
+  });
+
+  it('passes asset and API paths through untouched', async () => {
+    for (const path of ['/assets/missing.js', '/sitemap.xml', '/favicon.ico', '/api/subscribe']) {
+      const { response } = await makeRequest(path, 'TwitterBot/1.0');
+      expect(response, `${path} must pass through`).toBeUndefined();
+    }
   });
 });
 
 describe('middleware: non-indexable routes', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('bypasses bot requests for non-indexable routes', async () => {
-    const { response } = await makeRequest(
-      '/admin',
-      'TwitterBot/1.0',
-      '<html lang="en"><head></head></html>',
-    );
-    expect(response).toBeUndefined();
+  it('returns a real 404 with a NotFound body for unknown routes', async () => {
+    for (const path of ['/admin', '/nonexistent', '/settings']) {
+      const { response } = await makeRequest(
+        path,
+        'TwitterBot/1.0',
+        '<html lang="en"><head></head></html>',
+      );
+      expect(response, `${path} must be a 404`).not.toBeUndefined();
+      expect(response!.status).toBe(404);
+      expect(response!.headers.get('content-type')).toContain('text/html');
+      expect(response!.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+      const html = await response!.text();
+      expect(html).toContain('404 - Page Not Found');
+      expect(html).toContain('<a href="/">Home</a>');
+      // A missing page has no canonical URL to point anywhere.
+      expect(html).not.toContain('rel="canonical"');
+    }
   });
 
-  it('bypasses bot requests for unknown routes', async () => {
-    const { response } = await makeRequest(
-      '/nonexistent',
-      'TwitterBot/1.0',
-      '<html lang="en"><head></head></html>',
-    );
-    expect(response).toBeUndefined();
+  it('passes valid but non-indexable pages through to the app', async () => {
+    for (const path of ['/terms', '/press']) {
+      const { response } = await makeRequest(
+        path,
+        'TwitterBot/1.0',
+        '<html lang="en"><head></head></html>',
+      );
+      expect(response, `${path} is a real page and must not be rewritten`).toBeUndefined();
+    }
   });
 
-  it('bypasses bot requests for /settings', async () => {
-    const { response } = await makeRequest(
-      '/settings',
-      'TwitterBot/1.0',
-      '<html lang="en"><head></head></html>',
-    );
-    expect(response).toBeUndefined();
-  });
-
-  it('bypasses bot requests for unknown blog slugs', async () => {
+  it('returns a real 404 for unknown blog slugs', async () => {
     for (const path of ['/blog/nonexistent-post', '/es/blog/nonexistent-post']) {
       const { response } = await makeRequest(
         path,
         'TwitterBot/1.0',
         '<html lang="en"><head></head></html>',
       );
-      expect(response, `${path} must not be rewritten`).toBeUndefined();
+      expect(response, `${path} must be a 404`).not.toBeUndefined();
+      expect(response!.status).toBe(404);
     }
   });
 
-  it('bypasses bot requests for unknown case study slugs', async () => {
+  it('returns a real 404 for unknown case study slugs', async () => {
     const { response } = await makeRequest(
       '/case-studies/nonexistent',
       'TwitterBot/1.0',
       '<html lang="en"><head></head></html>',
     );
-    expect(response).toBeUndefined();
+    expect(response).not.toBeUndefined();
+    expect(response!.status).toBe(404);
   });
 
   it('serves archive cards, not post metadata, for known tag and author routes', async () => {
@@ -151,7 +173,9 @@ describe('middleware: non-indexable routes', () => {
       expect(response, `${path} must be a 404`).not.toBeUndefined();
       expect(response!.status).toBe(404);
       expect(response!.headers.get('x-robots-tag')).toBe('noindex, nofollow');
-      expect(await response!.text()).toBe('Not Found');
+      const html = await response!.text();
+      expect(html).toContain('404 - Page Not Found');
+      expect(html).not.toContain('rel="canonical"');
     }
   });
 });
@@ -180,17 +204,19 @@ describe('middleware: newly covered routes', () => {
     expect(html).toContain('https://usewraith.xyz' + path);
   });
 
-  it('injects localized metadata and localized images', async () => {
+  it('returns a real 404 for unregistered localized routes', async () => {
+    // /es/chains has no registered localized page in the app, so there is
+    // no page to annotate: the edge answers 404 instead.
     const { response } = await makeRequest(
       '/es/chains',
       'TwitterBot/1.0',
       '<html lang="en"><head><title>X</title></head></html>',
     );
+    expect(response).not.toBeUndefined();
+    expect(response!.status).toBe(404);
     const html = await response!.text();
-
-    expect(html).toContain('og/es-chains.png');
-    expect(html).toContain('og:locale" content="es_ES');
-    expect(html).toContain('https://usewraith.xyz/es/chains');
+    expect(html).toContain('404 - Page Not Found');
+    expect(html).not.toContain('rel="canonical"');
   });
 });
 
@@ -456,15 +482,15 @@ describe('middleware: localization', () => {
     expect(html).toContain('lang="pt"');
   });
 
-  it('handles /en/ prefix correctly', async () => {
+  it('returns a real 404 for /en/ prefixed paths (English is unprefixed)', async () => {
     const { response } = await makeRequest(
       '/en/stellar',
       'TwitterBot/1.0',
       '<html lang="en"><head><title>X</title></head></html>',
     );
-    const html = await response!.text();
-    expect(html).toContain('Stellar Integration');
-    expect(html).toContain('lang="en"');
+    expect(response).not.toBeUndefined();
+    expect(response!.status).toBe(404);
+    expect(await response!.text()).toContain('404 - Page Not Found');
   });
 
   it('handles /es/blog/:slug with Spanish locale', async () => {
@@ -676,17 +702,15 @@ describe('middleware: localized dynamic content', () => {
     expect(html).toContain('og:url" content="https://usewraith.xyz/blog/privacy-by-default"');
   });
 
-  it('keeps explicit /en dynamic routes in English without a prefix', async () => {
+  it('returns a real 404 for explicit /en dynamic routes', async () => {
     const { response } = await makeRequest(
       '/en/blog/privacy-by-default',
       'TwitterBot/1.0',
       '<html lang="en"><head><title>X</title></head></html>',
     );
-    const html = await response!.text();
-
-    expect(html).toContain('<title>Privacy by default — Wraith Protocol</title>');
-    expect(html).toContain('og/blog-privacy-by-default.png');
-    expect(html).toContain('og:url" content="https://usewraith.xyz/blog/privacy-by-default"');
+    expect(response).not.toBeUndefined();
+    expect(response!.status).toBe(404);
+    expect(await response!.text()).toContain('404 - Page Not Found');
   });
 });
 

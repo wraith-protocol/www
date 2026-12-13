@@ -6,8 +6,9 @@
  * runners.  This server reproduces the deployed topology on a single port:
  *
  *   - `dist/` is served exactly like Vercel does it (static assets first,
- *     directory `index.html` for known routes, SPA fallback for everything
- *     that is not excluded by the rewrite rule in `vercel.json`).
+ *     directory `index.html` for known routes, SPA shell only for page
+ *     routes the typed route policy recognises). Unknown pages return
+ *     HTTP 404 with the NotFound body; asset misses stay plain 404s.
  *   - `api/subscribe.ts` is mounted as-is — its signature is already the
  *     Node `http` request/response shape Vercel uses for `/api` functions.
  *   - `src/api/og.tsx` is mounted behind a small `http` → Web `Request` /
@@ -37,6 +38,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  buildNotFoundHtml,
+  classifyPageRequest,
+  NOT_FOUND_ROBOTS,
+} from '../src/utils/route-policy.ts';
 import { PAGE_SECURITY_HEADERS, resolveStaticRouteHeaders } from '../src/utils/security-headers.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -209,9 +215,11 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
     return;
   }
 
-  // `vercel.json` rewrites everything except `/api/` and `/press-kit/` to the
-  // SPA shell, so anything else falls back to the root document.
-  if (!urlPath.startsWith('/api/') && !urlPath.startsWith('/press-kit/')) {
+  // No file matched. The typed route policy decides what a miss means:
+  // valid pages fall back to the SPA shell, unknown pages are a real
+  // HTTP 404 with the NotFound body, and API/asset misses stay plain 404s.
+  const disposition = classifyPageRequest(urlPath);
+  if (disposition === 'valid-page') {
     const shell = await readFileOrNull(join(distDir, 'index.html'));
     if (shell) {
       const resolved = resolveStaticRouteHeaders(urlPath, '.html');
@@ -222,6 +230,16 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
       res.end(shell);
       return;
     }
+  }
+
+  if (disposition === 'unknown-page') {
+    res.statusCode = 404;
+    applyHeaders(res, PAGE_SECURITY_HEADERS);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('x-robots-tag', NOT_FOUND_ROBOTS);
+    res.end(buildNotFoundHtml(urlPath));
+    return;
   }
 
   res.statusCode = 404;
