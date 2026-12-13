@@ -3,23 +3,34 @@ import { useInView } from '../hooks/useInView';
 import { trackOutbound } from '../utils/track';
 import trustData from '../data/trust.json';
 
-type AuditStatus = 'verified' | 'scheduled';
+type AuditStatus = 'verified' | 'scheduled' | 'unverified';
 
-type AuditItem = {
-  label: string;
-  status: AuditStatus;
-  detail: string;
-  link: string;
+type AuditEvidence = {
+  url: string;
+  subject: string;
+  verifiedAt: string;
+  freshnessPolicy: { maxAgeDays: number };
 };
+
+type AuditBase = {
+  label: string;
+  detail: string;
+};
+
+type AuditItem =
+  | (AuditBase & { status: 'verified'; evidence: AuditEvidence; link?: string })
+  | (AuditBase & { status: 'scheduled' | 'unverified'; link: string });
 
 const statusStyles: Record<AuditStatus, string> = {
   verified: 'border-tertiary text-tertiary',
-  scheduled: 'border-outline-variant text-outline',
+  scheduled: 'border-dashed border-outline-variant text-outline',
+  unverified: 'border-outline-variant text-outline',
 };
 
 const statusText: Record<AuditStatus, string> = {
   verified: 'Verified',
   scheduled: 'Scheduled',
+  unverified: 'Unverified',
 };
 
 const uptimeApiUrl = import.meta.env.VITE_UPTIME_API_URL || '';
@@ -81,10 +92,11 @@ export default function TrustStrip() {
         {audits.items.map((item, index) => (
           <a
             key={item.label}
-            href={item.link}
+            href={item.status === 'verified' ? item.evidence.url : item.link}
             target="_blank"
             onClick={trackOutbound('other')}
             rel="noopener noreferrer"
+            data-status={item.status}
             className="group flex items-center gap-4 border border-outline-variant-30 bg-surface-container p-5 transition-colors duration-150 hover:border-outline"
             data-reveal={isInView}
             style={{ transitionDelay: isInView ? `${index * 60}ms` : '0ms' }}
