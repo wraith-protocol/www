@@ -14,7 +14,7 @@
 
 import { readFileSync, readdirSync } from 'fs';
 import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { isIsoDate } from '../src/utils/date.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -658,23 +658,25 @@ function isPlaceholderUrl(value: unknown): boolean {
   return host !== null && PLACEHOLDER_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 }
 
-function validateTrustAuditItem(ctx: Ctx, item: Record<string, unknown>): void {
+export function validateTrustAuditItem(ctx: Ctx, item: Record<string, unknown>): void {
   requireNonEmpty(ctx, item, 'label');
   requireOneOf(ctx, item, 'status', AUDIT_STATUSES);
   requireNonEmpty(ctx, item, 'detail');
-  optionalUrl(ctx, item, 'link');
 
-  if (item['status'] === 'scheduled') {
+  if (item['status'] === 'scheduled' || item['status'] === 'unverified') {
+    requireUrl(ctx, item, 'link');
     if (isString(item['detail']) && COMPLETED_AUDIT_CLAIM.test(item['detail'])) {
       fail(
         ctx,
-        `scheduled claim must not assert a completed audit (detail: ${JSON.stringify(item['detail'])})`,
+        `${item['status']} claim must not assert a completed audit (detail: ${JSON.stringify(item['detail'])})`,
       );
     }
     return;
   }
 
   if (item['status'] !== 'verified') return;
+
+  optionalUrl(ctx, item, 'link');
 
   // A verified badge is a public trust claim: it needs dated, independently
   // checkable evidence, not a link back to our own pages.
@@ -739,6 +741,17 @@ function validateTrustAuditItem(ctx: Ctx, item: Record<string, unknown>): void {
       );
     }
   }
+}
+
+export function collectTrustAuditItemFailures(item: Record<string, unknown>): string[] {
+  const before = failures.length;
+  validateTrustAuditItem(
+    { file: 'src/data/trust.json', record: `audits.items[test] label="${item['label']}"` },
+    item,
+  );
+  const messages = failures.slice(before).map((failure) => failure.message);
+  failures.length = before;
+  return messages;
 }
 
 function validateTrust(file: string): void {
@@ -1243,68 +1256,77 @@ const SCHEMA_MAP: Record<string, (f: string) => void> = {
   'threat-model.json': validateThreatModel,
 };
 
-console.log('\n🔍 Validating content collections…\n');
+function runCli(): void {
+  console.log('\n🔍 Validating content collections…\n');
 
-// Discover every *.json file in src/data/ at runtime.
-const dataFiles = readdirSync(dataDir)
-  .filter((f) => f.endsWith('.json'))
-  .sort();
+  // Discover every *.json file in src/data/ at runtime.
+  const dataFiles = readdirSync(dataDir)
+    .filter((f) => f.endsWith('.json'))
+    .sort();
 
-// Fail loudly for any file with no registered schema so nothing sneaks through.
-const unregistered = dataFiles.filter((f) => !(f in SCHEMA_MAP));
-if (unregistered.length > 0) {
-  for (const f of unregistered) {
-    console.error(
-      `  ✗  src/data/${f} — no validator registered. Add one to SCHEMA_MAP in scripts/validate-content.ts.`,
-    );
-    failures.push({
-      file: `src/data/${f}`,
-      record: '<root>',
-      message: 'no validator registered in SCHEMA_MAP — add one to validate-content.ts',
-    });
+  // Fail loudly for any file with no registered schema so nothing sneaks through.
+  const unregistered = dataFiles.filter((f) => !(f in SCHEMA_MAP));
+  if (unregistered.length > 0) {
+    for (const f of unregistered) {
+      console.error(
+        `  ✗  src/data/${f} — no validator registered. Add one to SCHEMA_MAP in scripts/validate-content.ts.`,
+      );
+      failures.push({
+        file: `src/data/${f}`,
+        record: '<root>',
+        message: 'no validator registered in SCHEMA_MAP — add one to validate-content.ts',
+      });
+    }
   }
-}
 
-let checked = 0;
-for (const basename of dataFiles) {
-  const fn = SCHEMA_MAP[basename];
-  if (!fn) continue; // already reported above
-  const file = join(dataDir, basename);
-  const before = failures.length;
-  fn(file);
-  const count = failures.length - before;
-  const rel = relPath(file);
-  if (count === 0) {
-    console.log(`  ✅  ${rel}`);
+  let checked = 0;
+  for (const basename of dataFiles) {
+    const fn = SCHEMA_MAP[basename];
+    if (!fn) continue; // already reported above
+    const file = join(dataDir, basename);
+    const before = failures.length;
+    fn(file);
+    const count = failures.length - before;
+    const rel = relPath(file);
+    if (count === 0) {
+      console.log(`  ✅  ${rel}`);
+    } else {
+      console.log(`  ❌  ${rel} — ${count} issue(s)`);
+    }
+    checked++;
+  }
+
+  // i18n validation
+  console.log('\n🔍 Validating i18n locale shape…\n');
+  const beforeI18n = failures.length;
+  validateI18n();
+  const i18nCount = failures.length - beforeI18n;
+  if (i18nCount === 0) {
+    console.log('  ✅  src/i18n/ — all locales match en.json shape\n');
   } else {
-    console.log(`  ❌  ${rel} — ${count} issue(s)`);
+    console.log(`  ❌  src/i18n/ — ${i18nCount} parity issue(s)\n`);
   }
-  checked++;
+
+  // ---------------------------------------------------------------------------
+  // Report
+  // ---------------------------------------------------------------------------
+
+  if (failures.length === 0) {
+    console.log(`✅  Content validation passed — ${checked} collection(s) checked.\n`);
+    process.exit(0);
+  } else {
+    console.error(`\n🚨  Content validation failed — ${failures.length} error(s):\n`);
+    for (const f of failures) {
+      console.error(`  ${f.file}  [${f.record}]`);
+      console.error(`    → ${f.message}\n`);
+    }
+    process.exit(1);
+  }
 }
 
-// i18n validation
-console.log('\n🔍 Validating i18n locale shape…\n');
-const beforeI18n = failures.length;
-validateI18n();
-const i18nCount = failures.length - beforeI18n;
-if (i18nCount === 0) {
-  console.log('  ✅  src/i18n/ — all locales match en.json shape\n');
-} else {
-  console.log(`  ❌  src/i18n/ — ${i18nCount} parity issue(s)\n`);
-}
+const entryPoint = process.argv[1];
+const isMainModule = entryPoint != null && import.meta.url === pathToFileURL(entryPoint).href;
 
-// ---------------------------------------------------------------------------
-// Report
-// ---------------------------------------------------------------------------
-
-if (failures.length === 0) {
-  console.log(`✅  Content validation passed — ${checked} collection(s) checked.\n`);
-  process.exit(0);
-} else {
-  console.error(`\n🚨  Content validation failed — ${failures.length} error(s):\n`);
-  for (const f of failures) {
-    console.error(`  ${f.file}  [${f.record}]`);
-    console.error(`    → ${f.message}\n`);
-  }
-  process.exit(1);
+if (isMainModule) {
+  runCli();
 }

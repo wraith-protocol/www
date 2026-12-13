@@ -15,12 +15,11 @@ type AuditEvidence = {
 type AuditBase = {
   label: string;
   detail: string;
-  link: string;
 };
 
 type AuditItem =
-  | (AuditBase & { status: 'verified'; evidence: AuditEvidence })
-  | (AuditBase & { status: 'scheduled' | 'unverified' });
+  | (AuditBase & { status: 'verified'; evidence: AuditEvidence; link?: string })
+  | (AuditBase & { status: 'scheduled' | 'unverified'; link: string });
 
 const statusStyles: Record<AuditStatus, string> = {
   verified: 'border-tertiary text-tertiary',

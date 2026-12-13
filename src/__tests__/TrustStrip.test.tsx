@@ -8,7 +8,7 @@ type TrustAudit = {
   label: string;
   status: 'verified' | 'scheduled' | 'unverified';
   detail: string;
-  link: string;
+  link?: string;
   evidence?: {
     url: string;
     subject: string;

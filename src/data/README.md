@@ -48,7 +48,7 @@ Drives the TrustStrip component on the homepage.
 
 ### Schema
 
-Keys include `audits`, `integrations`, and `uptime`. Each `audits.items` entry has `label`, `status` (`verified` | `scheduled` | `unverified`), `detail`, and `link`.
+Keys include `audits`, `integrations`, and `uptime`. Each `audits.items` entry has `label`, `status` (`verified` | `scheduled` | `unverified`), and `detail`. `scheduled` and `unverified` entries also require a `link`; on `verified` entries `link` is optional because the badge links to the evidence URL instead.
 
 A `verified` claim requires an `evidence` object with `url` (https, independently checkable, not on usewraith.xyz), `subject`, `verifiedAt` (ISO date), and `freshnessPolicy.maxAgeDays`. The badge links to the evidence URL, and `scripts/validate-content.ts` fails the build when evidence is missing, stale, self-referential, or a placeholder. `scheduled` and `unverified` claims must not assert a completed audit; scheduled badges render with a dashed status marker.
 
