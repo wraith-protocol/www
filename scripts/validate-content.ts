@@ -688,8 +688,7 @@ function validateTrust(file: string): void {
     } else {
       const ctx: Ctx = { file: relPath(file), record: 'uptime' };
       requireNonEmpty(ctx, uptime, 'eyebrow');
-      requireNonEmpty(ctx, uptime, 'fallbackPercent');
-      requireNonEmpty(ctx, uptime, 'windowLabel');
+      requireNumber(ctx, uptime, 'staleAfterHours');
       requireUrl(ctx, uptime, 'statusPageUrl');
     }
   }

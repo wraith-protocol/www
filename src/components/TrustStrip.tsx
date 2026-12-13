@@ -22,7 +22,13 @@ const statusText: Record<AuditStatus, string> = {
   scheduled: 'Scheduled',
 };
 
-const uptimeApiUrl = import.meta.env.VITE_UPTIME_API_URL || '';
+const HOUR_MS = 60 * 60 * 1000;
+const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+
+const updatedAtFormatter = new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'medium',
+  timeZone: 'UTC',
+});
 
 function initials(label: string): string {
   return label
@@ -34,33 +40,99 @@ function initials(label: string): string {
     .toUpperCase();
 }
 
+function formatPercent(value: number): string {
+  return value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+}
+
+function parsePercent(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && /^\d{1,3}(?:\.\d+)?$/.test(value.trim())) {
+    return Number(value);
+  }
+  return null;
+}
+
+export type UptimeReading = {
+  percent: string;
+  windowLabel: string;
+  updatedLabel: string;
+};
+
+/**
+ * Turns an uptime API payload into a displayable reading.
+ *
+ * Returns null when the payload is missing the measurement window, has an
+ * unusable percentage, or its update time is invalid, in the future, or older
+ * than `staleAfterHours`. Callers must treat null as "unavailable" and never
+ * substitute a static percentage.
+ */
+export function parseUptimePayload(
+  payload: unknown,
+  staleAfterHours: number,
+  now = Date.now(),
+): UptimeReading | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const record = payload as Record<string, unknown>;
+
+  const percent = parsePercent(record['uptimePercent']);
+  if (percent === null || percent < 0 || percent > 100) return null;
+
+  const windowDays = record['windowDays'];
+  if (typeof windowDays !== 'number' || !Number.isInteger(windowDays) || windowDays <= 0) {
+    return null;
+  }
+
+  const updatedAtRaw = record['updatedAt'];
+  if (typeof updatedAtRaw !== 'string') return null;
+  const updatedAt = new Date(updatedAtRaw);
+  if (Number.isNaN(updatedAt.getTime())) return null;
+
+  const ageMs = now - updatedAt.getTime();
+  if (ageMs > staleAfterHours * HOUR_MS) return null;
+  if (ageMs < -MAX_FUTURE_SKEW_MS) return null;
+
+  return {
+    percent: formatPercent(percent),
+    windowLabel: `Last ${windowDays} days`,
+    updatedLabel: `Updated ${updatedAtFormatter.format(updatedAt)}`,
+  };
+}
+
+type UptimeState =
+  | { status: 'checking' }
+  | { status: 'ready'; reading: UptimeReading }
+  | { status: 'unavailable' };
+
 export default function TrustStrip() {
   const { ref, isInView } = useInView({ threshold: 0.1 });
   const { integrations, uptime } = trustData;
   const audits = trustData.audits as { eyebrow: string; items: AuditItem[] };
 
-  const [uptimePercent, setUptimePercent] = useState(uptime.fallbackPercent);
-  const [uptimeLoaded, setUptimeLoaded] = useState(false);
+  const [uptimeState, setUptimeState] = useState<UptimeState>({ status: 'checking' });
 
   useEffect(() => {
-    if (!uptimeApiUrl) return;
+    const uptimeApiUrl = import.meta.env.VITE_UPTIME_API_URL || '';
+    if (!uptimeApiUrl) {
+      setUptimeState({ status: 'unavailable' });
+      return;
+    }
+
+    const controller = new AbortController();
     let cancelled = false;
 
     async function loadUptime() {
       try {
-        const res = await fetch(uptimeApiUrl, { headers: { Accept: 'application/json' } });
+        const res = await fetch(uptimeApiUrl, {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
         if (!res.ok) throw new Error('Uptime endpoint unavailable');
         const payload: unknown = await res.json();
-        const percent =
-          payload && typeof payload === 'object' && 'uptimePercent' in payload
-            ? String((payload as { uptimePercent: unknown }).uptimePercent)
-            : null;
-        if (!cancelled && percent) {
-          setUptimePercent(percent);
-          setUptimeLoaded(true);
-        }
+        const reading = parseUptimePayload(payload, uptime.staleAfterHours);
+        if (cancelled) return;
+        setUptimeState(reading ? { status: 'ready', reading } : { status: 'unavailable' });
       } catch {
-        // Keep the static fallback from trust.json — no visible change, no layout shift.
+        if (!cancelled) setUptimeState({ status: 'unavailable' });
       }
     }
 
@@ -68,8 +140,25 @@ export default function TrustStrip() {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, []);
+  }, [uptime.staleAfterHours]);
+
+  const uptimeReady = uptimeState.status === 'ready' ? uptimeState.reading : null;
+  const uptimeValue =
+    uptimeReady?.percent !== undefined
+      ? `${uptimeReady.percent}%`
+      : uptimeState.status === 'checking'
+        ? '--'
+        : 'Unavailable';
+  const uptimeDetail = uptimeReady
+    ? `${uptimeReady.windowLabel} · ${uptimeReady.updatedLabel}`
+    : uptimeState.status === 'checking'
+      ? 'Checking uptime'
+      : 'No verified uptime source';
+  const uptimeAriaLabel = uptimeReady
+    ? `Open the Wraith Protocol status page. ${uptimeReady.percent}% uptime over the ${uptimeReady.windowLabel.toLowerCase()}, ${uptimeReady.updatedLabel.toLowerCase()}.`
+    : 'Open the Wraith Protocol status page. Live uptime is unavailable.';
 
   return (
     <section
@@ -134,23 +223,23 @@ export default function TrustStrip() {
           target="_blank"
           onClick={trackOutbound('other')}
           rel="noopener noreferrer"
-          aria-label={`Open the Wraith Protocol status page — ${uptimePercent}% uptime, ${uptime.windowLabel.toLowerCase()}`}
+          aria-label={uptimeAriaLabel}
           className="group flex flex-col justify-center gap-1 border border-outline-variant-30 bg-surface-container p-5 transition-colors duration-150 hover:border-outline"
           data-reveal={isInView}
           style={{ transitionDelay: isInView ? '180ms' : '0ms' }}
         >
           <span className="flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[1.5px] text-outline">
             <span
-              className={`h-1.5 w-1.5 rounded-full ${uptimeLoaded ? 'bg-tertiary' : 'bg-outline'}`}
+              className={`h-1.5 w-1.5 rounded-full ${uptimeReady ? 'bg-tertiary' : 'bg-outline'}`}
               aria-hidden="true"
             />
             {uptime.eyebrow}
           </span>
           <span className="font-heading text-[24px] font-bold tracking-[-1px] text-on-surface">
-            {uptimePercent}%
+            {uptimeValue}
           </span>
           <span className="font-body text-[11px] leading-[1.4] text-on-surface-variant">
-            {uptime.windowLabel}
+            {uptimeDetail}
           </span>
         </a>
       </div>
