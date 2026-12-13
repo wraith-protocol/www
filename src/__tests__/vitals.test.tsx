@@ -211,9 +211,7 @@ describe('Web Vitals Dashboard Page (/vitals)', () => {
   });
 
   it('summary daily points have provenance label and timestamp', () => {
-    const { result } = renderHook(() =>
-      useVitals(),
-    );
+    const { result } = renderHook(() => useVitals());
 
     act(() => {
       result.current.recordVital('LCP', 1.2, '/');

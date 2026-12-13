@@ -111,7 +111,13 @@ const LOCALE_SEED: Record<VitalsLocale, number> = {
  *  telemetry. */
 export function generateRolling30DayData(): Record<
   string,
-  Record<VitalsLocale, Record<MetricType, { values: number[]; samples: number[]; isFixture: boolean; generatedAt: number }>>
+  Record<
+    VitalsLocale,
+    Record<
+      MetricType,
+      { values: number[]; samples: number[]; isFixture: boolean; generatedAt: number }
+    >
+  >
 > {
   const seedMultiplier: Record<string, number> = {
     '/': 0.85,
@@ -128,7 +134,13 @@ export function generateRolling30DayData(): Record<
   const pages = SITE_PAGES.filter((p) => p !== 'All Pages');
   const result: Record<
     string,
-    Record<VitalsLocale, Record<MetricType, { values: number[]; samples: number[]; isFixture: boolean; generatedAt: number }>>
+    Record<
+      VitalsLocale,
+      Record<
+        MetricType,
+        { values: number[]; samples: number[]; isFixture: boolean; generatedAt: number }
+      >
+    >
   > = {};
 
   const fixtureTimestamp = Date.now();
@@ -137,7 +149,10 @@ export function generateRolling30DayData(): Record<
     const mult = seedMultiplier[page] || 1.0;
     const perLocale = {} as Record<
       VitalsLocale,
-      Record<MetricType, { values: number[]; samples: number[]; isFixture: boolean; generatedAt: number }>
+      Record<
+        MetricType,
+        { values: number[]; samples: number[]; isFixture: boolean; generatedAt: number }
+      >
     >;
 
     (VITALS_LOCALES as readonly VitalsLocale[]).forEach((locale) => {
@@ -167,9 +182,24 @@ export function generateRolling30DayData(): Record<
       });
 
       perLocale[locale] = {
-        LCP: { values: lcpValues, samples: sampleCounts, isFixture: true, generatedAt: fixtureTimestamp },
-        INP: { values: inpValues, samples: sampleCounts, isFixture: true, generatedAt: fixtureTimestamp },
-        CLS: { values: clsValues, samples: sampleCounts, isFixture: true, generatedAt: fixtureTimestamp },
+        LCP: {
+          values: lcpValues,
+          samples: sampleCounts,
+          isFixture: true,
+          generatedAt: fixtureTimestamp,
+        },
+        INP: {
+          values: inpValues,
+          samples: sampleCounts,
+          isFixture: true,
+          generatedAt: fixtureTimestamp,
+        },
+        CLS: {
+          values: clsValues,
+          samples: sampleCounts,
+          isFixture: true,
+          generatedAt: fixtureTimestamp,
+        },
       };
     });
 
