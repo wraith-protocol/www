@@ -1,9 +1,10 @@
-import { lazy, Suspense } from 'react';
+import { lazy } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { useInView } from '../hooks/useInView';
 import { track } from '../utils/track';
 import { usePageSeo } from '../utils/seo';
+import { RouteBoundary, SectionLoading } from '../components/RouteBoundary';
 
 // ─── Lazy sub-components ─────────────────────────────────────────────────────
 // These are loaded after the primary content (hero + steps) has painted.
@@ -254,7 +255,10 @@ export default function Stellar() {
       </section>
 
       {/* ── Deployment table, code preview, CTAs, partners — loaded lazily ── */}
-      <Suspense fallback={null}>
+      <RouteBoundary
+        resetKey="stellar-lazy"
+        fallback={<SectionLoading label="Loading Stellar resources" />}
+      >
         <StellarDeploymentTable />
         <StellarCodePreview />
 
@@ -333,7 +337,7 @@ export default function Stellar() {
 
         {/* ── Ecosystem partners ────────────────────────────────────────────── */}
         <EcosystemPartners />
-      </Suspense>
+      </RouteBoundary>
     </>
   );
 }
