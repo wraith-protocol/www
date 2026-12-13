@@ -198,4 +198,32 @@ describe('Web Vitals Dashboard Page (/vitals)', () => {
 
     expect(screen.getByText(/no incidents reported in the last 30 days/i)).toBeInTheDocument();
   });
+
+  it('displays provenance label for fixture data on the chart', async () => {
+    render(
+      <HelmetProvider>
+        <App />
+      </HelmetProvider>,
+    );
+
+    await screen.findByRole('heading', { name: /web vitals dashboard/i, level: 1 });
+    expect(screen.getByText(/Fixture data — not production RUM/i)).toBeInTheDocument();
+  });
+
+  it('summary daily points have provenance label and timestamp', () => {
+    const { result } = renderHook(() => useVitals());
+
+    act(() => {
+      result.current.recordVital('LCP', 1.2, '/');
+      result.current.recordVital('INP', 45, '/');
+      result.current.recordVital('CLS', 0.1, '/');
+    });
+
+    const summary = result.current.getSummary('LCP');
+
+    expect(summary.dailyPoints.length).toBe(30);
+    expect(summary.dailyPoints[0]!.isFixture).toBe(true);
+    expect(typeof summary.dailyPoints[0]!.generatedAt).toBe('number');
+    expect(summary.dailyPoints[0]!.generatedAt).toBeGreaterThan(0);
+  });
 });

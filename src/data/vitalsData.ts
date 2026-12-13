@@ -84,6 +84,8 @@ export interface DailyMetricPoint {
   value: number;
   rating: MetricRating;
   samples: number;
+  isFixture: boolean;
+  generatedAt: number;
 }
 
 export interface MetricSummary {
@@ -109,7 +111,13 @@ const LOCALE_SEED: Record<VitalsLocale, number> = {
  *  telemetry. */
 export function generateRolling30DayData(): Record<
   string,
-  Record<VitalsLocale, Record<MetricType, { values: number[]; samples: number[] }>>
+  Record<
+    VitalsLocale,
+    Record<
+      MetricType,
+      { values: number[]; samples: number[]; isFixture: boolean; generatedAt: number }
+    >
+  >
 > {
   const seedMultiplier: Record<string, number> = {
     '/': 0.85,
@@ -126,14 +134,25 @@ export function generateRolling30DayData(): Record<
   const pages = SITE_PAGES.filter((p) => p !== 'All Pages');
   const result: Record<
     string,
-    Record<VitalsLocale, Record<MetricType, { values: number[]; samples: number[] }>>
+    Record<
+      VitalsLocale,
+      Record<
+        MetricType,
+        { values: number[]; samples: number[]; isFixture: boolean; generatedAt: number }
+      >
+    >
   > = {};
+
+  const fixtureTimestamp = Date.now();
 
   pages.forEach((page) => {
     const mult = seedMultiplier[page] || 1.0;
     const perLocale = {} as Record<
       VitalsLocale,
-      Record<MetricType, { values: number[]; samples: number[] }>
+      Record<
+        MetricType,
+        { values: number[]; samples: number[]; isFixture: boolean; generatedAt: number }
+      >
     >;
 
     (VITALS_LOCALES as readonly VitalsLocale[]).forEach((locale) => {
@@ -163,9 +182,24 @@ export function generateRolling30DayData(): Record<
       });
 
       perLocale[locale] = {
-        LCP: { values: lcpValues, samples: sampleCounts },
-        INP: { values: inpValues, samples: sampleCounts },
-        CLS: { values: clsValues, samples: sampleCounts },
+        LCP: {
+          values: lcpValues,
+          samples: sampleCounts,
+          isFixture: true,
+          generatedAt: fixtureTimestamp,
+        },
+        INP: {
+          values: inpValues,
+          samples: sampleCounts,
+          isFixture: true,
+          generatedAt: fixtureTimestamp,
+        },
+        CLS: {
+          values: clsValues,
+          samples: sampleCounts,
+          isFixture: true,
+          generatedAt: fixtureTimestamp,
+        },
       };
     });
 
@@ -212,6 +246,8 @@ export function getVitalsSummary(
 
     let dayValues: number[] = [];
     let daySamples = 0;
+    let dayIsFixture = true;
+    let dayGeneratedAt = Date.now();
 
     pagesToInclude.forEach((page) => {
       const pageData = HISTORICAL_DATA_STORE[page];
@@ -221,6 +257,8 @@ export function getVitalsSummary(
         const samp = localeData[metric].samples[29 - i] ?? 100;
         dayValues.push(val);
         daySamples += samp;
+        dayIsFixture = localeData[metric].isFixture;
+        dayGeneratedAt = localeData[metric].generatedAt;
       }
     });
 
@@ -252,6 +290,8 @@ export function getVitalsSummary(
       value: dayValue,
       rating: getRating(metric, dayValue),
       samples: daySamples,
+      isFixture: dayIsFixture,
+      generatedAt: dayGeneratedAt,
     });
   }
 
