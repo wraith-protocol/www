@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OPTOUT_FILE = path.join(__dirname, '../src/data/contributors-optout.json');
+const WAVE_SOURCE_FILE = path.join(__dirname, '../src/data/contributors-wave-source.json');
 const OUTPUT_FILE = path.join(__dirname, '../src/data/contributors.json');
 
 async function run() {
@@ -11,9 +12,11 @@ async function run() {
     const optOutData = await fs.readFile(OPTOUT_FILE, 'utf-8');
     const optOutList = JSON.parse(optOutData);
 
+    const waveSourceData = await fs.readFile(WAVE_SOURCE_FILE, 'utf-8');
+    const waveSource = JSON.parse(waveSourceData);
+
     console.log('Fetching contributors from GitHub API...');
 
-    // In a real run without token, rate limits apply, so we handle fetch gracefully
     const res = await fetch('https://api.github.com/repos/wraith-protocol/www/contributors', {
       headers: {
         'User-Agent': 'Node-Fetch',
@@ -36,8 +39,8 @@ async function run() {
         avatar: c.avatar_url,
         profile: c.html_url,
         prCount: c.contributions,
-        // Mock wave participation as requested, or derive if data existed.
-        waves: ['Wave 1'],
+        // Wave participation determined by verified opt-in source, not hardcoded constant.
+        waves: waveSource[c.login] ? ['Wave 1'] : [],
       }));
 
     await fs.writeFile(OUTPUT_FILE, JSON.stringify(leaderboard, null, 2), 'utf-8');

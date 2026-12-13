@@ -903,6 +903,29 @@ function validateContributorsOptout(file: string): void {
   });
 }
 
+// ── contributors-wave-source.json ──────────────────────────────────────────
+
+function validateContributorsWaveSource(file: string): void {
+  const raw = loadJson(file);
+  if (!isObject(raw)) {
+    failures.push({ file: relPath(file), record: '<root>', message: 'must be an object' });
+    return;
+  }
+  for (const [key, value] of Object.entries(raw)) {
+    if (!isString(key)) {
+      fail({ file: relPath(file), record: key.toString(), message: 'keys must be strings' });
+      continue;
+    }
+    if (value !== true) {
+      fail({
+        file: relPath(file),
+        record: `${key}=${JSON.stringify(value)}`,
+        message: 'values must be true',
+      });
+    }
+  }
+}
+
 // ── team.json ──────────────────────────────────────────────────────────────
 
 function validateTeam(file: string): void {
@@ -1126,6 +1149,7 @@ const SCHEMA_MAP: Record<string, (f: string) => void> = {
   'contributors-optout.json': validateContributorsOptout,
   'team.json': validateTeam,
   'threat-model.json': validateThreatModel,
+  'contributors-wave-source.json': validateContributorsWaveSource,
 };
 
 console.log('\n🔍 Validating content collections…\n');
