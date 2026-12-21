@@ -4,17 +4,40 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OPTOUT_FILE = path.join(__dirname, '../src/data/contributors-optout.json');
+const WAVE_SOURCE_FILE = path.join(__dirname, '../src/data/contributors-wave-source.json');
 const OUTPUT_FILE = path.join(__dirname, '../src/data/contributors.json');
+const CONTRIBUTORS_API_URL =
+  'https://api.github.com/repos/wraith-protocol/www/contributors?per_page=100';
 
-async function run() {
-  try {
-    const optOutData = await fs.readFile(OPTOUT_FILE, 'utf-8');
-    const optOutList = JSON.parse(optOutData);
+function normalizeUsername(username) {
+  return username.toLowerCase();
+}
 
-    console.log('Fetching contributors from GitHub API...');
+function getNextPageUrl(linkHeader) {
+  if (!linkHeader) return null;
 
-    // In a real run without token, rate limits apply, so we handle fetch gracefully
-    const res = await fetch('https://api.github.com/repos/wraith-protocol/www/contributors', {
+  for (const part of linkHeader.split(',')) {
+    const match = part.match(/<([^>]+)>;\s*rel="([^"]+)"/);
+    if (match?.[2]?.split(/\s+/).includes('next')) {
+      return match[1];
+    }
+  }
+
+  return null;
+}
+
+export async function fetchAllContributors(fetchImpl = fetch) {
+  const contributors = [];
+  const seenUrls = new Set();
+  let url = CONTRIBUTORS_API_URL;
+
+  while (url) {
+    if (seenUrls.has(url)) {
+      throw new Error(`GitHub contributors pagination repeated URL: ${url}`);
+    }
+    seenUrls.add(url);
+
+    const res = await fetchImpl(url, {
       headers: {
         'User-Agent': 'Node-Fetch',
         ...(process.env.GITHUB_TOKEN
@@ -27,18 +50,75 @@ async function run() {
       throw new Error(`GitHub API returned ${res.status} ${res.statusText}`);
     }
 
-    const contributors = await res.json();
+    const page = await res.json();
+    if (!Array.isArray(page)) {
+      throw new Error('GitHub contributors API returned a non-array response');
+    }
 
-    const leaderboard = contributors
-      .filter((c) => !optOutList.includes(c.login))
-      .map((c) => ({
-        username: c.login,
-        avatar: c.avatar_url,
-        profile: c.html_url,
-        prCount: c.contributions,
-        // Mock wave participation as requested, or derive if data existed.
-        waves: ['Wave 1'],
-      }));
+    contributors.push(...page);
+    url = getNextPageUrl(res.headers.get('link'));
+  }
+
+  return contributors;
+}
+
+function indexWaveSource(waveSource) {
+  const byGithubId = new Map();
+
+  for (const record of waveSource) {
+    if (!Number.isInteger(record.githubId) || record.githubId <= 0) {
+      throw new Error(`Invalid githubId in wave source record: ${record.githubId}`);
+    }
+    if (byGithubId.has(record.githubId)) {
+      throw new Error(`Duplicate githubId in wave source: ${record.githubId}`);
+    }
+    byGithubId.set(record.githubId, record);
+  }
+
+  return byGithubId;
+}
+
+export function buildContributorLeaderboard(contributors, waveSource, optOutList) {
+  const waveSourceByGithubId = indexWaveSource(waveSource);
+  const optOutSet = new Set(optOutList.map(normalizeUsername));
+
+  return contributors
+    .filter((contributor) => {
+      const sourceRecord = waveSourceByGithubId.get(contributor.id);
+      const usernames = [contributor.login, sourceRecord?.githubLogin];
+
+      return !usernames.some((username) => username && optOutSet.has(normalizeUsername(username)));
+    })
+    .map((contributor) => {
+      const sourceRecord = waveSourceByGithubId.get(contributor.id);
+
+      return {
+        username: contributor.login,
+        avatar: contributor.avatar_url,
+        profile: contributor.html_url,
+        prCount: contributor.contributions,
+        waves: sourceRecord ? [...sourceRecord.waves] : [],
+      };
+    })
+    .sort(
+      (left, right) =>
+        right.prCount - left.prCount ||
+        normalizeUsername(left.username).localeCompare(normalizeUsername(right.username)),
+    );
+}
+
+async function run() {
+  try {
+    const [optOutData, waveSourceData] = await Promise.all([
+      fs.readFile(OPTOUT_FILE, 'utf-8'),
+      fs.readFile(WAVE_SOURCE_FILE, 'utf-8'),
+    ]);
+    const optOutList = JSON.parse(optOutData);
+    const waveSource = JSON.parse(waveSourceData);
+
+    console.log('Fetching contributors from GitHub API...');
+    const contributors = await fetchAllContributors();
+    const leaderboard = buildContributorLeaderboard(contributors, waveSource, optOutList);
 
     await fs.writeFile(OUTPUT_FILE, JSON.stringify(leaderboard, null, 2), 'utf-8');
     console.log(
@@ -46,8 +126,13 @@ async function run() {
     );
   } catch (error) {
     console.error('Error generating contributors:', error);
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
 
-run();
+const isDirectRun =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isDirectRun) {
+  await run();
+}

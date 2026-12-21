@@ -1,0 +1,50 @@
+{
+  "waveSource": [
+    {
+      "githubId": 10137,
+      "githubLogin": "ghost",
+      "waves": ["Wave 1"]
+    },
+    {
+      "githubId": 202,
+      "githubLogin": "renamed-old",
+      "waves": ["Wave 2"]
+    }
+  ],
+  "optOut": ["opted-out"],
+  "pages": [
+    [
+      {
+        "id": 10137,
+        "login": "ghost",
+        "avatar_url": "https://avatars.example/ghost",
+        "html_url": "https://github.example/ghost",
+        "contributions": 10
+      },
+      {
+        "id": 202,
+        "login": "renamed-new",
+        "avatar_url": "https://avatars.example/renamed-new",
+        "html_url": "https://github.example/renamed-new",
+        "contributions": 5
+      },
+      {
+        "id": 303,
+        "login": "OPTED-OUT",
+        "avatar_url": "https://avatars.example/opted-out",
+        "html_url": "https://github.example/opted-out",
+        "contributions": 3
+      }
+    ],
+    [
+      {
+        "id": 404,
+        "login": "no-source",
+        "avatar_url": "https://avatars.example/no-source",
+        "html_url": "https://github.example/no-source",
+        "contributions": 1
+      }
+    ]
+  ],
+  "nextUrl": "https://api.github.example/contributors?page=2"
+}

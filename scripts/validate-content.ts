@@ -296,6 +296,66 @@ function validateContributors(file: string): void {
   });
 }
 
+// ── contributors-wave-source.json ──────────────────────────────────────────
+
+function validateContributorsWaveSource(file: string): void {
+  const raw = loadJson(file);
+  if (!isArray(raw)) {
+    failures.push({ file: relPath(file), record: '<root>', message: 'must be an array' });
+    return;
+  }
+
+  const seenIds = new Map<number, number>();
+  const seenLogins = new Map<string, number>();
+
+  (raw as unknown[]).forEach((entry, i) => {
+    if (!isObject(entry)) {
+      failures.push({ file: relPath(file), record: `[${i}]`, message: 'must be an object' });
+      return;
+    }
+
+    const ctx: Ctx = {
+      file: relPath(file),
+      record: `contributors-wave-source[${i}] githubLogin="${entry['githubLogin']}"`,
+    };
+    requireNonEmpty(ctx, entry, 'githubLogin');
+    requireNumber(ctx, entry, 'githubId');
+    requireArray(ctx, entry, 'waves');
+
+    const githubId = entry['githubId'];
+    if (isNumber(githubId) && (!Number.isInteger(githubId) || githubId <= 0)) {
+      fail(ctx, 'field "githubId" must be a positive integer');
+    }
+    if (isNumber(githubId) && seenIds.has(githubId)) {
+      fail(ctx, `duplicate githubId ${githubId}`);
+    } else if (isNumber(githubId)) {
+      seenIds.set(githubId, i);
+    }
+
+    const githubLogin = entry['githubLogin'];
+    if (isString(githubLogin)) {
+      const normalizedLogin = githubLogin.toLowerCase();
+      if (seenLogins.has(normalizedLogin)) {
+        fail(ctx, `duplicate githubLogin "${githubLogin}"`);
+      } else {
+        seenLogins.set(normalizedLogin, i);
+      }
+    }
+
+    const waves = entry['waves'];
+    if (isArray(waves)) {
+      if (waves.length === 0) {
+        fail(ctx, 'field "waves" must contain at least one wave');
+      }
+      waves.forEach((wave, waveIndex) => {
+        if (!isNonEmptyString(wave)) {
+          fail(ctx, `field "waves[${waveIndex}]" must be a non-empty string`);
+        }
+      });
+    }
+  });
+}
+
 // ── faq.json ───────────────────────────────────────────────────────────────
 
 function validateFaq(file: string): void {
@@ -1124,6 +1184,7 @@ const SCHEMA_MAP: Record<string, (f: string) => void> = {
   'blog-manifest.json': validateBlogManifest,
   'authors-optout.json': validateAuthorsOptout,
   'contributors-optout.json': validateContributorsOptout,
+  'contributors-wave-source.json': validateContributorsWaveSource,
   'team.json': validateTeam,
   'threat-model.json': validateThreatModel,
 };
