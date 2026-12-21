@@ -8,6 +8,26 @@ The landing page for [usewraith.xyz](https://usewraith.xyz). A minimal, dark, de
 - Tailwind CSS v4
 - Deployed to Vercel
 
+## Status/metrics API client
+
+All status/metrics requests go through `src/lib/apiClient.ts` — components
+and hooks must not call `fetch` directly for that data or hardcode endpoint
+URLs. Typed methods: `apiClient.getStatus()` and `apiClient.getUptime()`.
+
+- Endpoints: `VITE_STATUS_API_URL` / `VITE_UPTIME_API_URL` full overrides, or
+  `VITE_API_BASE_URL` + `/status` / `/uptime`. Unconfigured endpoints reject
+  with a non-retryable `network` error so existing fallback UI shows.
+- Behaviour: 8s timeout composed with the caller's `AbortSignal`; retry with
+  exponential backoff + jitter for idempotent GETs only (max 3 attempts,
+  never 4xx except 429); identical in-flight requests dedupe; successful
+  responses cache for 30s (`invalidateApiCache()` to clear).
+- Errors: `ApiError` with `kind` (`network | timeout | http | parse |
+  aborted`), optional `status`, and `retryable`. Malformed payloads fail
+  runtime validation as `parse` errors instead of crashing rendering.
+- Adding an endpoint: add a typed method + validator in `apiClient.ts`, a
+  cache key, tests in `src/lib/__tests__/apiClient.test.ts`, and document the
+  env var here. Never log secrets or full response bodies.
+
 ## Development
 
 ```bash

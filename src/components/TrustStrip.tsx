@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useInView } from '../hooks/useInView';
 import { trackOutbound } from '../utils/track';
 import trustData from '../data/trust.json';
+import { apiClient } from '../lib/apiClient';
 
 type AuditStatus = 'verified' | 'scheduled';
 
@@ -22,7 +23,6 @@ const statusText: Record<AuditStatus, string> = {
   scheduled: 'Scheduled',
 };
 
-const uptimeApiUrl = import.meta.env.VITE_UPTIME_API_URL || '';
 
 function initials(label: string): string {
   return label
@@ -43,18 +43,14 @@ export default function TrustStrip() {
   const [uptimeLoaded, setUptimeLoaded] = useState(false);
 
   useEffect(() => {
-    if (!uptimeApiUrl) return;
     let cancelled = false;
+    const controller = new AbortController();
 
     async function loadUptime() {
       try {
-        const res = await fetch(uptimeApiUrl, { headers: { Accept: 'application/json' } });
-        if (!res.ok) throw new Error('Uptime endpoint unavailable');
-        const payload: unknown = await res.json();
-        const percent =
-          payload && typeof payload === 'object' && 'uptimePercent' in payload
-            ? String((payload as { uptimePercent: unknown }).uptimePercent)
-            : null;
+        const { uptimePercent: percent } = await apiClient.getUptime({
+          signal: controller.signal,
+        });
         if (!cancelled && percent) {
           setUptimePercent(percent);
           setUptimeLoaded(true);
@@ -68,6 +64,7 @@ export default function TrustStrip() {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, []);
 
