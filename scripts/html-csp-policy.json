@@ -1,7 +1,11 @@
 {
-  "approvedScriptOrigins": ["https://plausible.io"],
+  "approvedScriptOrigins": [
+    "https://plausible.io"
+  ],
   "approvedStyleOrigins": [],
-  "approvedImageOrigins": ["https://usewraith.xyz"],
+  "approvedImageOrigins": [
+    "https://usewraith.xyz"
+  ],
   "approvedFontOrigins": [],
   "approvedConnectOrigins": [
     "https://plausible.io",
@@ -11,13 +15,31 @@
     "https://horizon.stellar.org",
     "https://status.usewraith.xyz"
   ],
-  "allowInlineScript": true,
+  "allowInlineScript": false,
   "allowInlineStyle": true,
-  "requiredMeta": ["charset", "viewport", "description"],
+  "requiredMeta": [
+    "charset",
+    "viewport",
+    "description"
+  ],
   "requiredCspDirectives": {
-    "default-src": ["'self'"],
-    "object-src": ["'none'"],
-    "base-uri": ["'self'"],
-    "frame-ancestors": ["'none'"]
-  }
+    "default-src": [
+      "'self'"
+    ],
+    "object-src": [
+      "'none'"
+    ],
+    "base-uri": [
+      "'self'"
+    ],
+    "frame-ancestors": [
+      "'none'"
+    ]
+  },
+  "approvedInlineScriptHashes": [
+    "'sha256-+TeKa+WdnswTcgse/99ToGB5BYtJQW/l5mxxF4OdETk='",
+    "'sha256-Ryhnw22xRKy1cZrWQzH8dI5U0LFt9i1MCXZ3EgTe65g='",
+    "'sha256-4rFxyOm3wknu2VptLQFs3ij6uGio5ZXnqktQHzLeOvg='",
+    "'sha256-7+0Xu2+GHdRGEueB+C91QAkQ//z60pC5lqjQBGVeegU='"
+  ]
 }

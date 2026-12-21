@@ -14,7 +14,7 @@ const goodHtml = `<!doctype html><html><head>
 
 describe('post-build HTML/CSP gate', () => {
   it('accepts approved output and hashes inline script/style', () => {
-    const { errors, inlineHashes } = validateHtml(goodHtml, policy, 'index.html');
+    const { errors, inlineHashes } = validateHtml(goodHtml, { ...policy, approvedInlineScriptHashes: [sha256Base64('window.__gate = true;')] }, 'index.html');
     expect(errors).toEqual([]);
     expect(inlineHashes.script).toHaveLength(1);
     expect(inlineHashes.style).toHaveLength(1);
@@ -56,6 +56,12 @@ describe('post-build HTML/CSP gate', () => {
     const bad = "default-src *; script-src https://evil.example";
     const errors = validateCsp(bad, policy);
     expect(errors.length).toBeGreaterThan(0);
+  });
+
+  it('rejects an unapproved inline script not in the reviewed baseline', () => {
+    const html = goodHtml.replace('window.__gate = true;', 'window.__evil = true;');
+    const { errors } = validateHtml(html, policy);
+    expect(errors.some((e: string) => e.includes('unapproved inline script'))).toBe(true);
   });
 
   it('hashes are deterministic', () => {

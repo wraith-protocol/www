@@ -63,8 +63,12 @@ export function validateHtml(html, policy, file = '<html>') {
         fail(`unapproved script origin: ${src}`);
       }
     } else if (body.trim()) {
-      if (!policy.allowInlineScript) fail('inline script not approved by policy');
-      else inlineHashes.script.push(sha256Base64(body));
+      const hash = sha256Base64(body);
+      inlineHashes.script.push(hash);
+      const approved = policy.approvedInlineScriptHashes ?? [];
+      if (!approved.includes(hash)) {
+        fail(`unapproved inline script (hash ${hash} not in reviewed baseline)`);
+      }
     }
   }
 
