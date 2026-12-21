@@ -22,7 +22,8 @@ function normalizeRetries(retries: number): number {
 }
 
 function delayFor(delayMs: number | readonly number[], retryIndex: number): number {
-  const value = typeof delayMs === 'number' ? delayMs : (delayMs[retryIndex] ?? delayMs.at(-1));
+  const value =
+    typeof delayMs === 'number' ? delayMs : (delayMs[retryIndex] ?? delayMs[delayMs.length - 1]);
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
 }
 
