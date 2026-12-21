@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import GithubSlugger from 'github-slugger';
+import blogManifestData from '../data/blog-manifest.json';
 import {
   getAuthorById,
   resolveAuthor,
@@ -18,6 +19,21 @@ export interface BlogPostFrontmatter {
   author: string;
   excerpt: string;
   tags: string[];
+  locale?: string;
+  draft?: boolean;
+}
+
+export interface BlogManifestRecord {
+  slug: string;
+  title: string;
+  excerpt: string;
+  date: string;
+  author: string;
+  tags: string[];
+  locale?: string;
+  draft?: boolean;
+  redirectTo?: string;
+  url?: string;
 }
 
 export interface TocItem {
@@ -35,6 +51,7 @@ export interface BlogPost {
   authorId: string | null;
   excerpt: string;
   tags: string[];
+  locale: string;
   readingTimeMin: number;
   wordCount: number;
   toc: TocItem[];
@@ -43,7 +60,7 @@ export interface BlogPost {
 
 interface MDXModule {
   default: ComponentType;
-  frontmatter: BlogPostFrontmatter;
+  frontmatter?: Partial<BlogPostFrontmatter>;
 }
 
 const modules = import.meta.glob<MDXModule>('/src/content/blog/*.mdx', { eager: true });
@@ -52,6 +69,8 @@ const rawModules = import.meta.glob('/src/content/blog/*.mdx', {
   import: 'default',
   eager: true,
 }) as Record<string, unknown>;
+
+const EmptyPostComponent: ComponentType = () => null;
 
 function getRawContent(value: unknown): string {
   if (typeof value === 'string') return value;
@@ -64,21 +83,29 @@ function getRawContent(value: unknown): string {
   return '';
 }
 
+function getModuleForSlug(slug: string): { mod?: MDXModule; rawContent: string } {
+  const key = `/src/content/blog/${slug}.mdx`;
+  return {
+    mod: modules[key],
+    rawContent: getRawContent(rawModules[key]),
+  };
+}
+
 // Cache posts to avoid re-parsing on every call
 let cachedPosts: BlogPost[] | null = null;
 
 export function getAllPosts(): BlogPost[] {
   if (cachedPosts) return cachedPosts;
 
-  cachedPosts = Object.entries(modules)
-    .map(([filepath, mod]) => {
-      const filename = filepath.split('/').pop() || '';
-      const slug = filename.replace(/\.mdx$/, '');
-      const frontmatter = mod.frontmatter || {};
-      const rawAuthor = frontmatter.author || '';
+  const manifest = (blogManifestData as BlogManifestRecord[]) || [];
+
+  cachedPosts = manifest
+    .filter((entry) => entry.draft !== true && !entry.redirectTo)
+    .map((entry) => {
+      const { mod, rawContent } = getModuleForSlug(entry.slug);
+      const rawAuthor = entry.author || '';
       const { name: authorName, linkId: authorId } = resolveAuthor(rawAuthor);
 
-      const rawContent = getRawContent(rawModules[filepath]);
       const body = rawContent.replace(/^---[\s\S]*?^---/m, '');
       const words = body.split(/\s+/).filter(Boolean).length;
       const readingTimeMin = Math.max(1, Math.ceil(words / 200));
@@ -98,18 +125,19 @@ export function getAllPosts(): BlogPost[] {
       }
 
       return {
-        slug,
-        title: frontmatter.title || slug,
-        date: frontmatter.date || '',
+        slug: entry.slug,
+        title: entry.title || entry.slug,
+        date: entry.date || '',
         author: rawAuthor,
         authorName,
         authorId,
-        excerpt: frontmatter.excerpt || '',
-        tags: Array.isArray(frontmatter.tags) ? frontmatter.tags : [],
+        excerpt: entry.excerpt || '',
+        tags: Array.isArray(entry.tags) ? entry.tags : [],
+        locale: entry.locale || 'en',
         readingTimeMin,
         wordCount: words,
         toc,
-        Component: mod.default,
+        Component: mod?.default ?? EmptyPostComponent,
       };
     })
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());

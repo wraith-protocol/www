@@ -29,7 +29,6 @@ import {
   SUPPORTED_NON_DEFAULT_LOCALE_PREFIXES,
   parseAuthorsManifest,
   parseBlogManifest,
-  parseBlogPostsJson,
   parseCaseStudyManifest,
   parseStringList,
   type AuthorManifestEntry,
@@ -470,28 +469,6 @@ export function getAuthorRoutes(
   return routes;
 }
 
-function loadDiskBlogMdxEntries(): BlogMdxSourceEntry[] {
-  const blogDir = join(rootDir, 'src', 'content', 'blog');
-  if (!existsSync(blogDir)) return [];
-
-  const entries: BlogMdxSourceEntry[] = [];
-  const files = readdirSync(blogDir).filter((f: string) => /\.mdx?$/.test(f));
-  for (const file of files) {
-    const slug = file.replace(/\.mdx?$/, '');
-    const fm = parseFrontmatter(join(blogDir, file));
-    entries.push({
-      slug,
-      date: fm.dates.date,
-      publishedAt: fm.dates.publishedAt,
-      draft: fm.draft,
-      redirectTo: fm.redirectTo,
-      tags: fm.tags,
-      sourcePath: `src/content/blog/${file}`,
-    });
-  }
-  return entries;
-}
-
 export function getBlogRoutes(
   options?: Pick<
     SitemapCollectionOptions,
@@ -499,13 +476,11 @@ export function getBlogRoutes(
   >,
 ): RouteEntry[] {
   const resolveLastModified = options?.resolveLastModified ?? gitLastModified;
-  const mdxEntries = options?.blogMdxEntries ?? loadDiskBlogMdxEntries();
+  const mdxEntries = options?.blogMdxEntries ?? [];
   const manifestEntries =
     options?.blogManifestEntries ??
     parseBlogManifest(readJsonFileUnknown(join(rootDir, 'src', 'data', 'blog-manifest.json')));
-  const jsonPostEntries =
-    options?.blogPostsJsonEntries ??
-    parseBlogPostsJson(readJsonFileUnknown(join(rootDir, 'src', 'data', 'blog-posts.json')));
+  const jsonPostEntries = options?.blogPostsJsonEntries ?? [];
 
   const entries: RouteEntry[] = [];
   const excludedOrSeenSlugs = new Set<string>();
@@ -568,17 +543,28 @@ export function getBlogRoutes(
 }
 
 export function getBlogTagRoutes(
-  options?: Pick<SitemapCollectionOptions, 'blogMdxEntries' | 'blogPostsJsonEntries'>,
+  options?: Pick<
+    SitemapCollectionOptions,
+    'blogMdxEntries' | 'blogManifestEntries' | 'blogPostsJsonEntries'
+  >,
 ): RouteEntry[] {
-  const mdxEntries = options?.blogMdxEntries ?? loadDiskBlogMdxEntries();
-  const jsonPostEntries =
-    options?.blogPostsJsonEntries ??
-    parseBlogPostsJson(readJsonFileUnknown(join(rootDir, 'src', 'data', 'blog-posts.json')));
+  const mdxEntries = options?.blogMdxEntries ?? [];
+  const manifestEntries =
+    options?.blogManifestEntries ??
+    parseBlogManifest(readJsonFileUnknown(join(rootDir, 'src', 'data', 'blog-manifest.json')));
+  const jsonPostEntries = options?.blogPostsJsonEntries ?? [];
 
   const tags = new Set<string>();
   for (const mdx of mdxEntries) {
     if (mdx.draft === true || mdx.redirectTo) continue;
     for (const tag of mdx.tags ?? []) {
+      if (tag) tags.add(tag);
+    }
+  }
+
+  for (const post of manifestEntries) {
+    if (post.draft === true || post.redirectTo) continue;
+    for (const tag of post.tags ?? []) {
       if (tag) tags.add(tag);
     }
   }
@@ -760,6 +746,7 @@ export function collectRoutes(options?: SitemapCollectionOptions): RouteEntry[] 
   });
   const tagRoutes = getBlogTagRoutes({
     blogMdxEntries: options?.blogMdxEntries,
+    blogManifestEntries: options?.blogManifestEntries,
     blogPostsJsonEntries: options?.blogPostsJsonEntries,
   });
 

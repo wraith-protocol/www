@@ -1,202 +1,254 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { format, resolveConfig } from 'prettier';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parse as parseYaml } from 'yaml';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
-const contentDir = path.join(rootDir, 'src', 'content', 'blog');
-const blogPostsPath = path.join(rootDir, 'src', 'data', 'blog-posts.json');
-const outputPath = path.join(rootDir, 'src', 'data', 'blog-manifest.json');
+const defaultContentDir = path.join(rootDir, 'src', 'content', 'blog');
+const defaultBlogPostsPath = path.join(rootDir, 'src', 'data', 'blog-posts.json');
+const defaultOutputPath = path.join(rootDir, 'src', 'data', 'blog-manifest.json');
 
-function parseFrontmatter(source) {
-  const frontmatterMatch = source.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (!frontmatterMatch) {
-    return { data: {}, content: source };
+export const SITE_URL = 'https://usewraith.xyz';
+export const SUPPORTED_LOCALES = ['en', 'es', 'pt'];
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/;
+
+/**
+ * Validates that a value is a real ISO-8601 date (YYYY-MM-DD or full timestamp)
+ * and rejects impossible calendar dates like 2026-02-30.
+ */
+export function isValidIsoDate(value) {
+  if (typeof value !== 'string' || !ISO_DATE_RE.test(value)) {
+    return false;
+  }
+  const datePart = value.slice(0, 10);
+  const [yearStr, monthStr, dayStr] = datePart.split('-');
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return false;
   }
 
-  const frontmatterContent = frontmatterMatch[1];
-  const content = source.slice(frontmatterMatch[0].length);
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() + 1 === month &&
+    parsed.getUTCDate() === day
+  );
+}
 
-  const data = {};
-  const lines = frontmatterContent.split(/\r?\n/);
-  for (const line of lines) {
-    const colonIndex = line.indexOf(':');
-    if (colonIndex === -1) continue;
-    const key = line.slice(0, colonIndex).trim();
-    let value = line.slice(colonIndex + 1).trim();
-
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    } else if (value.startsWith('[') && value.endsWith(']')) {
-      const items = value
-        .slice(1, -1)
-        .split(',')
-        .map((s) => s.trim().replace(/^["']|["']$/g, ''));
-      value = items;
-    }
-
-    if (key) {
-      data[key] = value;
-    }
+/**
+ * Parse YAML frontmatter from an MDX/Markdown source string using a structured
+ * YAML parser. Throws on malformed or unclosed frontmatter blocks.
+ */
+export function parseFrontmatter(source, sourceLabel = '<input>') {
+  if (typeof source !== 'string') {
+    throw new Error(`${sourceLabel}: source must be a string`);
   }
 
-  return { data, content };
-}
-
-function extractFirstParagraph(content) {
-  const lines = content.split(/\r?\n/);
-  let inCode = false;
-  let foundBreak = false;
-  let paragraph = '';
-
-  for (const line of lines) {
-    if (line.trim().startsWith('```')) {
-      inCode = !inCode;
-      continue;
-    }
-    if (inCode) continue;
-
-    const trimmed = line.trim();
-
-    if (trimmed === '' && !foundBreak) {
-      if (paragraph) {
-        foundBreak = true;
-      }
-      continue;
-    }
-
-    if (!foundBreak && trimmed) {
-      if (trimmed.startsWith('---')) {
-        continue;
-      }
-      if (trimmed.startsWith('#') || trimmed.startsWith('>') || trimmed.startsWith('<')) {
-        continue;
-      }
-
-      if (trimmed.match(/^\[[^\]]+\]\([^)]+\)$/)) {
-        foundBreak = true;
-        continue;
-      }
-
-      paragraph += (paragraph ? ' ' : '') + trimmed;
-      foundBreak = true;
-    }
+  const normalized = source.replace(/^\uFEFF/, '');
+  if (!/^---(?:\r?\n|$)/.test(normalized)) {
+    throw new Error(`${sourceLabel}: missing YAML frontmatter block`);
   }
 
-  return paragraph
-    .slice(0, 160)
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/[*_]/g, '');
+  const match = normalized.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  if (!match) {
+    throw new Error(`${sourceLabel}: unclosed or malformed YAML frontmatter block`);
+  }
+
+  const yamlSource = match[1];
+  const content = normalized.slice(match[0].length);
+
+  let parsed;
+  try {
+    parsed = parseYaml(yamlSource);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`${sourceLabel}: invalid YAML frontmatter (${message})`);
+  }
+
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${sourceLabel}: YAML frontmatter must be a mapping/object`);
+  }
+
+  return { data: parsed, content };
 }
 
-function normalizeTags(value) {
-  const list = Array.isArray(value) ? value : typeof value === 'string' && value ? [value] : [];
-  return list.map((tag) => String(tag).trim()).filter(Boolean);
-}
-
-function getSlug(filename) {
+function getSlugFromFilename(filename) {
   return filename.replace(/\.mdx?$/, '');
 }
 
-function processMdxFile(filePath, filename) {
-  const source = fs.readFileSync(filePath, 'utf8');
-  const { data, content } = parseFrontmatter(source);
-  const slug = getSlug(filename);
-
-  return {
-    slug,
-    title: data.title || slug,
-    excerpt: data.excerpt || extractFirstParagraph(content),
-    date: data.date || data.publishedAt || '2026-01-01',
-    author: data.author || 'Wraith Team',
-    tags: normalizeTags(data.tags),
-    url: `https://usewraith.xyz/blog/${slug}`,
-  };
-}
-
-function loadBlogPostsJson() {
-  if (!fs.existsSync(blogPostsPath)) return [];
-  try {
-    const posts = JSON.parse(fs.readFileSync(blogPostsPath, 'utf8'));
-    return posts.map((post) => ({
-      slug: post.slug,
-      title: post.title,
-      excerpt: post.excerpt,
-      date: post.publishedAt || '2026-01-01',
-      author: post.author || 'Wraith Team',
-      tags: normalizeTags(post.tags),
-      url: `https://usewraith.xyz/blog/${post.slug}`,
-    }));
-  } catch {
-    return [];
-  }
-}
-
 /**
- * Writes the manifest formatted the way prettier formats it, so a build does not
- * leave the committed file failing `pnpm format:check`.
+ * Validate and normalize a single blog post record into a canonical manifest entry.
  */
-async function writeManifest(entries) {
-  const config = (await resolveConfig(outputPath)) ?? {};
-  const json = await format(JSON.stringify(entries), {
-    ...config,
-    filepath: outputPath,
-    parser: 'json',
-  });
-  fs.writeFileSync(outputPath, json);
-}
+export function validateBlogPost(raw, sourceLabel) {
+  const errors = [];
 
-async function main() {
-  if (!fs.existsSync(contentDir)) {
-    console.log('No blog content directory found');
-    await writeManifest([]);
-    return;
+  const slug = typeof raw.slug === 'string' ? raw.slug.trim() : '';
+  if (!slug || /\s|[/\\]/.test(slug)) {
+    errors.push(`field "slug" must be a non-empty URL-safe slug (got ${JSON.stringify(raw.slug)})`);
   }
 
-  const files = fs.readdirSync(contentDir).filter((f) => f.endsWith('.mdx') || f.endsWith('.md'));
+  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  if (!title) {
+    errors.push(`field "title" is required and must be a non-empty string`);
+  }
 
-  const mdxEntries = files
-    .map((filename) => {
-      const filePath = path.join(contentDir, filename);
-      try {
-        return processMdxFile(filePath, filename);
-      } catch (error) {
-        console.warn(`Error processing ${filename}:`, error.message);
-        return null;
+  const rawDate = raw.date ?? raw.publishedAt;
+  let normalizedDate = '';
+  if (rawDate instanceof Date && !Number.isNaN(rawDate.getTime())) {
+    normalizedDate = rawDate.toISOString().slice(0, 10);
+  } else if (typeof rawDate === 'string' && isValidIsoDate(rawDate.trim())) {
+    normalizedDate = rawDate.trim();
+  } else {
+    errors.push(
+      `field "date" (or "publishedAt") must be a valid ISO-8601 date (got ${JSON.stringify(rawDate)})`,
+    );
+  }
+
+  const author = typeof raw.author === 'string' ? raw.author.trim() : '';
+  if (!author) {
+    errors.push(`field "author" is required and must be a non-empty string`);
+  }
+
+  const excerpt = typeof raw.excerpt === 'string' ? raw.excerpt.trim() : '';
+  if (!excerpt) {
+    errors.push(`field "excerpt" is required and must be a non-empty string`);
+  }
+
+  let tags = [];
+  if (raw.tags !== undefined) {
+    if (!Array.isArray(raw.tags)) {
+      errors.push(`field "tags" must be an array of non-empty strings`);
+    } else {
+      const cleanedTags = [];
+      for (const tag of raw.tags) {
+        if (typeof tag !== 'string' || tag.trim().length === 0) {
+          errors.push(
+            `field "tags" must only contain non-empty strings (got ${JSON.stringify(tag)})`,
+          );
+        } else {
+          cleanedTags.push(tag.trim());
+        }
       }
-    })
-    .filter(Boolean);
-
-  const jsonEntries = loadBlogPostsJson();
-
-  // Merge: prefer MDX entries, fill in missing slugs from JSON
-  const allSlugs = new Set([...mdxEntries.map((e) => e.slug), ...jsonEntries.map((e) => e.slug)]);
-  const entries = [];
-  for (const slug of allSlugs) {
-    const mdxEntry = mdxEntries.find((e) => e.slug === slug);
-    const jsonEntry = jsonEntries.find((e) => e.slug === slug);
-    if (mdxEntry) {
-      entries.push(mdxEntry);
-    } else if (jsonEntry) {
-      entries.push(jsonEntry);
+      tags = cleanedTags;
     }
   }
 
-  entries.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  let locale = 'en';
+  if (raw.locale !== undefined) {
+    if (typeof raw.locale !== 'string' || !SUPPORTED_LOCALES.includes(raw.locale.trim())) {
+      errors.push(
+        `field "locale" must be one of [${SUPPORTED_LOCALES.join(', ')}] (got ${JSON.stringify(raw.locale)})`,
+      );
+    } else {
+      locale = raw.locale.trim();
+    }
+  }
 
-  fs.writeFileSync(outputPath, formatManifest(entries));
-  console.log(`Generated blog-manifest.json with ${entries.length} posts`);
+  let draft = false;
+  if (raw.draft !== undefined) {
+    if (typeof raw.draft !== 'boolean') {
+      errors.push(`field "draft" must be a boolean (got ${JSON.stringify(raw.draft)})`);
+    } else {
+      draft = raw.draft;
+    }
+  }
+
+  let redirectTo;
+  if (raw.redirectTo !== undefined) {
+    if (typeof raw.redirectTo !== 'string' || raw.redirectTo.trim().length === 0) {
+      errors.push(`field "redirectTo" must be a non-empty string when present`);
+    } else {
+      redirectTo = raw.redirectTo.trim();
+    }
+  }
+
+  if (errors.length > 0) {
+    throw new Error(`Blog validation failed for ${sourceLabel}:\n  - ${errors.join('\n  - ')}`);
+  }
+
+  const entry = {
+    slug,
+    title,
+    excerpt,
+    date: normalizedDate,
+    author,
+    tags,
+    locale,
+    draft,
+    url: `${SITE_URL}/blog/${slug}`,
+  };
+
+  if (redirectTo !== undefined) {
+    entry.redirectTo = redirectTo;
+  }
+
+  return entry;
 }
 
 /**
- * JSON.stringify with short string arrays kept on one line, the way Prettier
- * prints them, so a build never leaves a formatting diff in the manifest.
+ * Build a deterministic, validated blog manifest from an array of MDX source
+ * descriptors (`{ filename, source }`) and optional legacy JSON post entries.
  */
-function formatManifest(entries) {
+export function buildBlogManifest(mdxSources, legacyJsonEntries = []) {
+  const entries = [];
+  const seenMdxSlugs = new Map();
+
+  for (const item of mdxSources) {
+    const label = item.filename || '<mdx>';
+    const { data } = parseFrontmatter(item.source, label);
+    const derivedSlug =
+      typeof data.slug === 'string' && data.slug.trim().length > 0
+        ? data.slug.trim()
+        : getSlugFromFilename(label);
+
+    const validated = validateBlogPost({ ...data, slug: derivedSlug }, label);
+
+    if (seenMdxSlugs.has(validated.slug)) {
+      throw new Error(
+        `Duplicate blog slug "${validated.slug}" in ${label} (already defined in ${seenMdxSlugs.get(validated.slug)})`,
+      );
+    }
+    seenMdxSlugs.set(validated.slug, label);
+    entries.push(validated);
+  }
+
+  const seenLegacySlugs = new Set();
+  for (let i = 0; i < legacyJsonEntries.length; i++) {
+    const raw = legacyJsonEntries[i];
+    if (!raw || typeof raw !== 'object') continue;
+    const slug = typeof raw.slug === 'string' ? raw.slug.trim() : '';
+    if (slug && seenLegacySlugs.has(slug)) {
+      throw new Error(`Duplicate blog slug "${slug}" in blog-posts.json[${i}]`);
+    }
+    if (slug) seenLegacySlugs.add(slug);
+
+    // MDX entries take precedence over legacy blog-posts.json fallback entries.
+    if (slug && seenMdxSlugs.has(slug)) continue;
+
+    const validated = validateBlogPost(raw, `blog-posts.json[${i}]`);
+    entries.push(validated);
+  }
+
+  // Deterministic ordering: newest date first, then slug ascending.
+  entries.sort((a, b) => {
+    const timeDiff = new Date(b.date).getTime() - new Date(a.date).getTime();
+    if (timeDiff !== 0) return timeDiff;
+    return a.slug.localeCompare(b.slug);
+  });
+
+  return entries;
+}
+
+/**
+ * JSON.stringify with short string arrays kept on one line, matching Prettier's
+ * formatting so builds never leave a formatting diff in blog-manifest.json.
+ */
+export function formatManifest(entries) {
   const json = JSON.stringify(entries, null, 2);
   return (
     json.replace(
@@ -213,4 +265,45 @@ function formatManifest(entries) {
   );
 }
 
-main();
+export function generateBlogManifest(options = {}) {
+  const contentDir = options.contentDir ?? defaultContentDir;
+  const blogPostsPath = options.blogPostsPath ?? defaultBlogPostsPath;
+  const outputPath = options.outputPath ?? defaultOutputPath;
+
+  const mdxSources = [];
+  if (fs.existsSync(contentDir)) {
+    const files = fs
+      .readdirSync(contentDir)
+      .filter((f) => f.endsWith('.mdx') || f.endsWith('.md'))
+      .sort();
+
+    for (const filename of files) {
+      const filePath = path.join(contentDir, filename);
+      mdxSources.push({
+        filename,
+        source: fs.readFileSync(filePath, 'utf8'),
+      });
+    }
+  }
+
+  let legacyEntries = [];
+  if (fs.existsSync(blogPostsPath)) {
+    const parsed = JSON.parse(fs.readFileSync(blogPostsPath, 'utf8'));
+    if (Array.isArray(parsed)) {
+      legacyEntries = parsed;
+    }
+  }
+
+  const entries = buildBlogManifest(mdxSources, legacyEntries);
+  fs.writeFileSync(outputPath, formatManifest(entries), 'utf8');
+  return entries;
+}
+
+function main() {
+  const entries = generateBlogManifest();
+  console.log(`Generated blog-manifest.json with ${entries.length} posts`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main();
+}

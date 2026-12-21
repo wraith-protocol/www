@@ -47,6 +47,8 @@ export interface BlogManifestEntry {
   readonly excerpt: string;
   readonly date?: string;
   readonly author?: string;
+  readonly tags?: readonly string[];
+  readonly locale?: string;
   readonly url?: string;
   readonly draft?: boolean;
   readonly redirectTo?: string;
@@ -291,6 +293,8 @@ export function parseBlogManifest(raw: unknown): BlogManifestEntry[] {
       excerpt: readOptionalString(item, 'excerpt') ?? '',
       date: readOptionalString(item, 'date'),
       author: readOptionalString(item, 'author'),
+      tags: parseStringList(item.tags),
+      locale: readOptionalString(item, 'locale'),
       url: readOptionalString(item, 'url'),
       draft: readOptionalBoolean(item, 'draft'),
       redirectTo: readOptionalString(item, 'redirectTo'),

@@ -163,14 +163,17 @@ const ARCHIVE_STRINGS: Record<Locale, ArchiveStrings> = {
   pt: ptStrings.ogArchives,
 };
 
-const blogManifestData =
+const blogManifestData = (
   (blogManifest as Array<{
     slug: string;
     title: string;
     excerpt: string;
     author?: string;
     tags?: string[];
-  }>) || [];
+    draft?: boolean;
+    redirectTo?: string;
+  }>) || []
+).filter((post) => post.draft !== true && !post.redirectTo);
 
 const authors = (authorsData ?? {}) as Record<string, { name: string; optIn?: boolean }>;
 const authorOptOut = (authorsOptOutData ?? []) as string[];

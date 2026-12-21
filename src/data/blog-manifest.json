@@ -6,6 +6,8 @@
     "date": "2026-08-12",
     "author": "lena-vogt",
     "tags": ["cryptography", "stealth-payments", "privacy"],
+    "locale": "en",
+    "draft": false,
     "url": "https://usewraith.xyz/blog/stealth-addresses-explained"
   },
   {
@@ -15,6 +17,8 @@
     "date": "2026-07-27",
     "author": "wraith-team",
     "tags": ["announcements", "wave-7", "wave-6", "stealth-payments", "sdk"],
+    "locale": "en",
+    "draft": false,
     "url": "https://usewraith.xyz/blog/wave-7-kickoff"
   },
   {
@@ -24,6 +28,8 @@
     "date": "2026-07-20",
     "author": "Wraith Protocol Team",
     "tags": ["privacy", "stealth-payments"],
+    "locale": "en",
+    "draft": false,
     "url": "https://usewraith.xyz/blog/privacy-by-default"
   }
 ]
