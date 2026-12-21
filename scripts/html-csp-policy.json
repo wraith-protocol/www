@@ -1,0 +1,23 @@
+{
+  "approvedScriptOrigins": ["https://plausible.io"],
+  "approvedStyleOrigins": [],
+  "approvedImageOrigins": ["https://usewraith.xyz"],
+  "approvedFontOrigins": [],
+  "approvedConnectOrigins": [
+    "https://plausible.io",
+    "https://soroban-testnet.stellar.org",
+    "https://soroban-rpc.stellar.org",
+    "https://horizon-testnet.stellar.org",
+    "https://horizon.stellar.org",
+    "https://status.usewraith.xyz"
+  ],
+  "allowInlineScript": true,
+  "allowInlineStyle": true,
+  "requiredMeta": ["charset", "viewport", "description"],
+  "requiredCspDirectives": {
+    "default-src": ["'self'"],
+    "object-src": ["'none'"],
+    "base-uri": ["'self'"],
+    "frame-ancestors": ["'none'"]
+  }
+}
