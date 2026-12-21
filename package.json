@@ -43,7 +43,7 @@
     "react-dom": "^19.2.5",
     "react-helmet-async": "^3.0.0",
     "react-i18next": "^17.0.8",
-    "react-router-dom": "^7.18.4"
+    "react-router-dom": "^7.18.5"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
@@ -77,5 +77,11 @@
     "vitest": "^4.1.9",
     "vitest-axe": "^0.1.0"
   },
-  "packageManager": "pnpm@10.28.2"
+  "packageManager": "pnpm@10.28.2",
+  "pnpm": {
+    "overrides": {
+      "ws": ">=8.23.0",
+      "toml": ">=5.0.1"
+    }
+  }
 }
