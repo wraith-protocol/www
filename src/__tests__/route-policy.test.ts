@@ -10,6 +10,7 @@ describe('route policy', () => {
       '/es',
       '/es/stellar',
       '/pt/grants',
+      '/en/stellar',
     ]) {
       expect(isKnownPageRoute(route), route).toBe(true);
     }
@@ -36,6 +37,7 @@ describe('route policy', () => {
       '/blog/author/wraith-team',
       '/case-studies/unknown',
       '/es/faq',
+      '/en/chains',
       '/de/stellar',
       '/blog//wave-7-kickoff',
       '/blog/%2Fwave-7-kickoff',

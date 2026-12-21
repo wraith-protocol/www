@@ -10,7 +10,7 @@ import { ARCHIVE_ROBOTS_NOINDEX, isArchivePath } from './src/utils/blog-archives
 import { PAGE_SECURITY_HEADERS } from './src/utils/security-headers';
 import { isKnownPageRoute, isStaticAssetPath } from './src/utils/route-policy';
 import { NOT_FOUND_HTML } from './src/utils/not-found';
-import { next, rewrite } from '@vercel/functions';
+import { next } from '@vercel/functions';
 
 export const config = {
   matcher: ['/:path*'],
@@ -48,17 +48,28 @@ export default async function middleware(request: Request) {
     return next();
   }
 
+  const isBot = BOT_USER_AGENTS.some((bot) => userAgent.includes(bot));
+
   if (!isKnownPageRoute(url.pathname)) {
+    if (isBot) {
+      const { pathname: cleanPath } = stripLocalePrefix(url.pathname);
+      if (isArchivePath(cleanPath)) {
+        const headers = new Headers(PAGE_SECURITY_HEADERS);
+        headers.set('content-type', 'text/plain; charset=UTF-8');
+        headers.set('x-robots-tag', ARCHIVE_ROBOTS_NOINDEX);
+        headers.set('cache-control', 'public, max-age=0, s-maxage=300');
+        return new Response('Not Found', { status: 404, headers });
+      }
+    }
+
     const headers = new Headers(PAGE_SECURITY_HEADERS);
     headers.set('content-type', 'text/html; charset=utf-8');
     headers.set('cache-control', 'no-store');
     return new Response(NOT_FOUND_HTML, { status: 404, headers });
   }
 
-  const isBot = BOT_USER_AGENTS.some((bot) => userAgent.includes(bot));
-
   if (!isBot) {
-    return rewrite(new URL('/index.html', request.url));
+    return;
   }
 
   if (!isIndexableRoute(url.pathname)) {
@@ -70,13 +81,13 @@ export default async function middleware(request: Request) {
       headers.set('cache-control', 'public, max-age=0, s-maxage=300');
       return new Response('Not Found', { status: 404, headers });
     }
-    return rewrite(new URL('/index.html', request.url));
+    return;
   }
 
   const metadata = resolveRouteMetadata(url.pathname);
 
   if (!metadata) {
-    return rewrite(new URL('/index.html', request.url));
+    return;
   }
 
   try {
@@ -128,6 +139,6 @@ export default async function middleware(request: Request) {
     return new Response(html, { headers });
   } catch (error) {
     console.error('Middleware HTML rewrite failed:', error);
-    return rewrite(new URL('/index.html', request.url));
+    return;
   }
 }

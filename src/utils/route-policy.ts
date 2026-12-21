@@ -102,7 +102,7 @@ export function isKnownPageRoute(pathname: string): boolean {
     return true;
   }
 
-  for (const prefix of SUPPORTED_NON_DEFAULT_LOCALE_PREFIXES) {
+  for (const prefix of ['/en', ...SUPPORTED_NON_DEFAULT_LOCALE_PREFIXES]) {
     if (normalized === prefix) {
       return localizedBasePaths.has('/');
     }
