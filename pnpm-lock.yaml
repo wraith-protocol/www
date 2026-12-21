@@ -17,7 +17,7 @@ importers:
         version: 13.3.0
       '@vercel/functions':
         specifier: ^4.0.6
-        version: 4.0.6(ws@8.22.0)
+        version: 4.0.6(ws@8.23.0)
       '@wraith-protocol/sdk':
         specifier: ^1.4.5
         version: 1.4.5(@stellar/stellar-sdk@13.3.0)(typescript@6.0.2)(zod@4.6.7)
@@ -1256,7 +1256,7 @@ packages:
     engines: {node: '>= 22'}
     peerDependencies:
       '@aws-sdk/credential-provider-web-identity': '*'
-      ws: 8.22.0
+      ws: 8.23.0
     peerDependenciesMeta:
       '@aws-sdk/credential-provider-web-identity':
         optional: true
@@ -3821,11 +3821,11 @@ snapshots:
     dependencies:
       execa: 5.1.1
 
-  '@vercel/functions@4.0.6(ws@8.22.0)':
+  '@vercel/functions@4.0.6(ws@8.23.0)':
     dependencies:
       '@vercel/oidc': 6.0.6
     optionalDependencies:
-      ws: 8.22.0
+      ws: 8.23.0
 
   '@vercel/og@0.11.1':
     dependencies:
