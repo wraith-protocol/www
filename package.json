@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsx scripts/validate-content.ts && node scripts/check-sdk-size.mjs && tsc -b && vite build && node scripts/inline-css.js && node scripts/gen-blog-manifest.mjs && tsx scripts/og.ts && tsx scripts/sitemap.ts && node scripts/gen-rss.mjs && node scripts/check-chunk-budget.mjs",
+    "build": "tsx scripts/validate-content.ts && node scripts/check-sdk-size.mjs && pnpm typecheck && vite build && node scripts/inline-css.js && node scripts/gen-blog-manifest.mjs && tsx scripts/og.ts && tsx scripts/sitemap.ts && node scripts/gen-rss.mjs && node scripts/check-chunk-budget.mjs",
     "check:chunk-budget": "node scripts/check-chunk-budget.mjs",
     "generate:sdk-size": "node scripts/check-sdk-size.mjs --write",
     "og:generate": "tsx scripts/og.ts",
@@ -27,7 +27,9 @@
     "format:check": "prettier --check .",
     "lint": "prettier --check . && node scripts/lint-i18n.mjs",
     "lint:i18n": "node scripts/lint-i18n.mjs",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -b && pnpm typecheck:app && pnpm typecheck:api",
+    "typecheck:app": "tsc -p tsconfig.app.json --noEmit",
+    "typecheck:api": "tsc -p tsconfig.api.json --noEmit",
     "generate:og": "node scripts/generate-og.mjs",
     "validate:jsonld": "tsx scripts/validate-jsonld.mjs",
     "validate:content": "tsx scripts/validate-content.ts",
@@ -41,7 +43,7 @@
     "react-dom": "^19.2.5",
     "react-helmet-async": "^3.0.0",
     "react-i18next": "^17.0.8",
-    "react-router-dom": "^7.18.4"
+    "react-router-dom": "^7.18.5"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
@@ -75,5 +77,11 @@
     "vitest": "^4.1.9",
     "vitest-axe": "^0.1.0"
   },
-  "packageManager": "pnpm@10.28.2"
+  "packageManager": "pnpm@10.28.2",
+  "pnpm": {
+    "overrides": {
+      "ws": ">=8.23.0",
+      "toml": ">=5.0.1"
+    }
+  }
 }
