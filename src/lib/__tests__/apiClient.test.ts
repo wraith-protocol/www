@@ -168,7 +168,7 @@ describe('apiClient', () => {
     await expect(
       apiClient.postJson('https://rpc.example', { jsonrpc: '2.0', method: 'getHealth' }, (b) => b),
     ).resolves.toEqual({ result: { ok: true } });
-    expect(fetchMock.mock.calls[0][1].method).toBe('POST');
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('POST');
   });
 
   it('ApiError retryable flags distinguish failure kinds', () => {
