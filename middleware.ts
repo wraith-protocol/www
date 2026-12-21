@@ -8,6 +8,9 @@ import {
 } from './src/utils/og-metadata';
 import { ARCHIVE_ROBOTS_NOINDEX, isArchivePath } from './src/utils/blog-archives';
 import { PAGE_SECURITY_HEADERS } from './src/utils/security-headers';
+import { isKnownPageRoute, isStaticAssetPath } from './src/utils/route-policy';
+import { NOT_FOUND_HTML } from './src/utils/not-found';
+import { next, rewrite } from '@vercel/functions';
 
 export const config = {
   matcher: ['/:path*'],
@@ -41,10 +44,21 @@ export default async function middleware(request: Request) {
   const url = new URL(request.url);
   const userAgent = request.headers.get('user-agent')?.toLowerCase() || '';
 
+  if (isStaticAssetPath(url.pathname)) {
+    return next();
+  }
+
+  if (!isKnownPageRoute(url.pathname)) {
+    const headers = new Headers(PAGE_SECURITY_HEADERS);
+    headers.set('content-type', 'text/html; charset=utf-8');
+    headers.set('cache-control', 'no-store');
+    return new Response(NOT_FOUND_HTML, { status: 404, headers });
+  }
+
   const isBot = BOT_USER_AGENTS.some((bot) => userAgent.includes(bot));
 
   if (!isBot) {
-    return;
+    return rewrite(new URL('/index.html', request.url));
   }
 
   if (!isIndexableRoute(url.pathname)) {
@@ -56,13 +70,13 @@ export default async function middleware(request: Request) {
       headers.set('cache-control', 'public, max-age=0, s-maxage=300');
       return new Response('Not Found', { status: 404, headers });
     }
-    return;
+    return rewrite(new URL('/index.html', request.url));
   }
 
   const metadata = resolveRouteMetadata(url.pathname);
 
   if (!metadata) {
-    return;
+    return rewrite(new URL('/index.html', request.url));
   }
 
   try {
@@ -114,6 +128,6 @@ export default async function middleware(request: Request) {
     return new Response(html, { headers });
   } catch (error) {
     console.error('Middleware HTML rewrite failed:', error);
-    return;
+    return rewrite(new URL('/index.html', request.url));
   }
 }
