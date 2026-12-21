@@ -119,6 +119,58 @@ describe('apiClient', () => {
     await expect(apiClient.getUptime()).resolves.toEqual({ uptimePercent: '99.9' });
   });
 
+  it('bounds a stalled response body with the timeout', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () =>
+              new Promise((_resolve, reject) => {
+                init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+              }),
+          } as Response),
+      ),
+    );
+    const promise = apiClient.getStatus();
+    const assertion = expect(promise).rejects.toMatchObject({ kind: 'timeout' });
+    await vi.runAllTimersAsync();
+    await assertion;
+  });
+
+  it('one deduped subscriber aborting does not cancel the other', async () => {
+    let resolveFetch: (value: Response) => void = () => undefined;
+    const fetchMock = vi.fn(
+      () => new Promise<Response>((resolve) => { resolveFetch = resolve; }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const controller = new AbortController();
+    const first = apiClient.getStatus({ signal: controller.signal });
+    const second = apiClient.getStatus();
+    controller.abort();
+    await expect(first).rejects.toMatchObject({ kind: 'aborted' });
+    resolveFetch(jsonResponse(statusPayload));
+    await expect(second).resolves.toEqual(statusPayload);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('validates footer status summary', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ label: 'All systems normal', tone: 'green' })));
+    await expect(apiClient.getStatusSummary()).resolves.toEqual({ label: 'All systems normal', tone: 'green' });
+  });
+
+  it('postJson sends JSON-RPC body through the shared client', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ result: { ok: true } }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(
+      apiClient.postJson('https://rpc.example', { jsonrpc: '2.0', method: 'getHealth' }, (b) => b),
+    ).resolves.toEqual({ result: { ok: true } });
+    expect(fetchMock.mock.calls[0][1].method).toBe('POST');
+  });
+
   it('ApiError retryable flags distinguish failure kinds', () => {
     expect(new ApiError('network', 'x').retryable).toBe(true);
     expect(new ApiError('http', 'x', { status: 429 }).retryable).toBe(true);

@@ -50,6 +50,11 @@ export type UptimeResponse = {
   uptimePercent: string;
 };
 
+export type StatusSummary = {
+  label: string;
+  tone: 'green' | 'yellow' | 'red' | 'neutral';
+};
+
 const DEFAULT_TIMEOUT_MS = 8_000;
 const MAX_ATTEMPTS = 3;
 const RETRY_BASE_DELAY_MS = 300;
@@ -87,6 +92,16 @@ function validateStatus(payload: unknown): StatusResponse {
   return { components };
 }
 
+function validateStatusSummary(payload: unknown): StatusSummary {
+  if (!isRecord(payload)) throw new ApiError('parse', 'Status summary is not an object');
+  const label = typeof payload.label === 'string' ? payload.label : 'Status unavailable';
+  const tone =
+    payload.tone === 'green' || payload.tone === 'yellow' || payload.tone === 'red'
+      ? payload.tone
+      : 'neutral';
+  return { label, tone };
+}
+
 function validateUptime(payload: unknown): UptimeResponse {
   if (!isRecord(payload) || payload.uptimePercent === undefined || payload.uptimePercent === null) {
     throw new ApiError('parse', 'Uptime response has no uptimePercent');
@@ -112,11 +127,14 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+type RequestInitJson = { method?: string; body?: unknown };
+
 async function getJsonOnce<T>(
   url: string,
   validate: (payload: unknown) => T,
   timeoutMs: number,
   signal?: AbortSignal,
+  init: RequestInitJson = {},
 ): Promise<T> {
   const controller = new AbortController();
   let timedOut = false;
@@ -134,7 +152,12 @@ async function getJsonOnce<T>(
   let response: Response;
   try {
     response = await fetch(url, {
-      headers: { Accept: 'application/json' },
+      method: init.method ?? 'GET',
+      headers:
+        init.body === undefined
+          ? { Accept: 'application/json' }
+          : { Accept: 'application/json', 'Content-Type': 'application/json' },
+      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
       credentials: 'omit',
       signal: controller.signal,
     });
@@ -145,24 +168,29 @@ async function getJsonOnce<T>(
       'network',
       cause instanceof Error ? cause.message : 'Network request failed',
     );
+  }
+
+  try {
+    if (!response.ok) {
+      throw new ApiError('http', `Endpoint returned ${response.status}`, {
+        status: response.status,
+      });
+    }
+    let payload: unknown;
+    try {
+      // Timeout/abort stay armed until the body resolves, so a stalled
+      // body is bounded exactly like stalled headers.
+      payload = await response.json();
+    } catch (cause) {
+      if (signal?.aborted) throw new ApiError('aborted', 'Request aborted');
+      if (timedOut) throw new ApiError('timeout', `Request timed out after ${timeoutMs}ms`);
+      throw new ApiError('parse', 'Endpoint returned invalid JSON');
+    }
+    return validate(payload);
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', forwardAbort);
   }
-
-  if (!response.ok) {
-    throw new ApiError('http', `Endpoint returned ${response.status}`, {
-      status: response.status,
-    });
-  }
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new ApiError('parse', 'Endpoint returned invalid JSON');
-  }
-  return validate(payload);
 }
 
 export type ApiRequestOptions = {
@@ -171,6 +199,26 @@ export type ApiRequestOptions = {
   /** Bypass the 30s cache (still dedupes in-flight requests). */
   force?: boolean;
 };
+
+/** One subscriber aborting rejects only its own wait, never the shared request. */
+function withSubscriberAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(new ApiError('aborted', 'Request aborted'));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new ApiError('aborted', 'Request aborted'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (cause) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(cause);
+      },
+    );
+  });
+}
 
 async function getJson<T>(
   key: string,
@@ -186,18 +234,15 @@ async function getJson<T>(
     if (hit && hit.expiry > Date.now()) return hit.data as T;
   }
   const existing = inFlight.get(key);
-  if (existing) return existing as Promise<T>;
+  if (existing) return withSubscriberAbort(existing as Promise<T>, options.signal);
 
   const promise = (async (): Promise<T> => {
     let lastError: ApiError | undefined;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
       try {
-        const data = await getJsonOnce(
-          url,
-          validate,
-          options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-          options.signal,
-        );
+        // Shared request carries no subscriber signal: one caller aborting
+        // must not cancel deduped waiters (see withSubscriberAbort).
+        const data = await getJsonOnce(url, validate, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
         cache.set(key, { data, expiry: Date.now() + CACHE_TTL_MS });
         return data;
       } catch (cause) {
@@ -210,18 +255,15 @@ async function getJson<T>(
         // timeout, 429, 5xx); never retry other 4xx, parse, or aborted.
         if (!error.retryable || attempt === MAX_ATTEMPTS) throw error;
         const backoff = RETRY_BASE_DELAY_MS * 2 ** (attempt - 1);
-        await wait(backoff + Math.random() * backoff * 0.25, options.signal);
+        await wait(backoff + Math.random() * backoff * 0.25);
       }
     }
     throw lastError ?? new ApiError('network', 'Request failed');
   })();
 
   inFlight.set(key, promise);
-  try {
-    return await promise;
-  } finally {
-    inFlight.delete(key);
-  }
+  promise.finally(() => inFlight.delete(key)).catch(() => undefined);
+  return withSubscriberAbort(promise, options.signal);
 }
 
 export const apiClient = {
@@ -233,6 +275,31 @@ export const apiClient = {
       validateStatus,
       options,
     );
+  },
+  /** Footer status summary from the same status endpoint. */
+  getStatusSummary(options?: ApiRequestOptions): Promise<StatusSummary> {
+    return getJson(
+      'status-summary',
+      endpointUrl(import.meta.env.VITE_STATUS_API_URL as string | undefined, '/status'),
+      validateStatusSummary,
+      options,
+    );
+  },
+  /**
+   * JSON-RPC POST for metrics (Soroban RPC). Same timeout/abort/body bounds
+   * as GETs; retry is caller-controlled because POSTs are not assumed
+   * idempotent here — stellarMetrics retries only its read-only methods.
+   */
+  postJson<T>(
+    url: string,
+    body: unknown,
+    validate: (payload: unknown) => T,
+    options: ApiRequestOptions = {},
+  ): Promise<T> {
+    return getJsonOnce(url, validate, options.timeoutMs ?? DEFAULT_TIMEOUT_MS, options.signal, {
+      method: 'POST',
+      body,
+    });
   },
   /** Uptime percentage (VITE_UPTIME_API_URL or $VITE_API_BASE_URL/uptime). */
   getUptime(options?: ApiRequestOptions): Promise<UptimeResponse> {
