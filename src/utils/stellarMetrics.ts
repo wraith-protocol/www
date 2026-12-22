@@ -195,7 +195,9 @@ async function rpcRequestOnce(
   } catch (cause) {
     if (cause instanceof ApiError) {
       if (cause.kind === 'aborted') {
-        throw new StellarRpcError('aborted', `Soroban RPC request cancelled (${method})`, { cause });
+        throw new StellarRpcError('aborted', `Soroban RPC request cancelled (${method})`, {
+          cause,
+        });
       }
       if (cause.kind === 'timeout') {
         throw new StellarRpcError(
@@ -205,10 +207,14 @@ async function rpcRequestOnce(
         );
       }
       if (cause.kind === 'http' && cause.status === 429) {
-        throw new StellarRpcError('rate-limit', `Soroban RPC rate-limited the request (${method})`, {
-          status: 429,
-          cause,
-        });
+        throw new StellarRpcError(
+          'rate-limit',
+          `Soroban RPC rate-limited the request (${method})`,
+          {
+            status: 429,
+            cause,
+          },
+        );
       }
       if (cause.kind === 'http') {
         throw new StellarRpcError(

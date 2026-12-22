@@ -300,10 +300,7 @@ export const apiClient = {
   },
   /** Footer status summary from the same status endpoint. */
   async getStatusSummary(options?: ApiRequestOptions): Promise<StatusSummary> {
-    const url = endpointUrl(
-      import.meta.env.VITE_STATUS_API_URL as string | undefined,
-      '/status',
-    );
+    const url = endpointUrl(import.meta.env.VITE_STATUS_API_URL as string | undefined, '/status');
     // Preserve the Footer's previous no-endpoint default.
     if (!url) return { label: 'All systems normal', tone: 'green' };
     return getJson('status-summary', url, validateStatusSummary, options);

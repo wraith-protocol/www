@@ -23,7 +23,6 @@ const statusText: Record<AuditStatus, string> = {
   scheduled: 'Scheduled',
 };
 
-
 function initials(label: string): string {
   return label
     .split(' ')

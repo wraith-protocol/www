@@ -22,7 +22,7 @@ URLs. Typed methods: `apiClient.getStatus()` and `apiClient.getUptime()`.
   never 4xx except 429); identical in-flight requests dedupe; successful
   responses cache for 30s (`invalidateApiCache()` to clear).
 - Errors: `ApiError` with `kind` (`network | timeout | http | parse |
-  aborted`), optional `status`, and `retryable`. Malformed payloads fail
+aborted`), optional `status`, and `retryable`. Malformed payloads fail
   runtime validation as `parse` errors instead of crashing rendering.
 - Adding an endpoint: add a typed method + validator in `apiClient.ts`, a
   cache key, tests in `src/lib/__tests__/apiClient.test.ts`, and document the
