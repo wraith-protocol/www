@@ -162,13 +162,13 @@
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
         }
-      ],
-      "rewrites": [
-        {
-          "source": "/((?!api/|press-kit/).*)",
-          "destination": "/index.html"
-        }
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/((?!api/|press-kit/).*)",
+      "destination": "/index.html"
     }
   ]
 }
