@@ -12,6 +12,10 @@ type AuditItem = {
   link: string;
 };
 
+type UptimeState =
+  | { status: 'unavailable' }
+  | { status: 'verified'; percent: string; windowLabel: string; updatedAt: string };
+
 const statusStyles: Record<AuditStatus, string> = {
   verified: 'border-tertiary text-tertiary',
   scheduled: 'border-outline-variant text-outline',
@@ -24,6 +28,9 @@ const statusText: Record<AuditStatus, string> = {
 
 const uptimeApiUrl = import.meta.env.VITE_UPTIME_API_URL || '';
 
+/** Maximum age of an uptime payload before it is considered stale (24 hours). */
+const STALE_MS = 24 * 60 * 60 * 1000;
+
 function initials(label: string): string {
   return label
     .split(' ')
@@ -34,13 +41,34 @@ function initials(label: string): string {
     .toUpperCase();
 }
 
+function parseUptimePayload(payload: unknown): UptimeState {
+  if (!payload || typeof payload !== 'object') return { status: 'unavailable' };
+
+  const p = payload as Record<string, unknown>;
+
+  const percent = typeof p.uptimePercent === 'string' || typeof p.uptimePercent === 'number'
+    ? String(p.uptimePercent)
+    : null;
+  const windowLabel = typeof p.windowLabel === 'string' ? p.windowLabel : null;
+  const updatedAt = typeof p.updatedAt === 'string' ? p.updatedAt : null;
+
+  if (!percent || !windowLabel || !updatedAt) return { status: 'unavailable' };
+
+  // Reject stale payloads.
+  const updatedTime = Date.parse(updatedAt);
+  if (Number.isNaN(updatedTime) || Date.now() - updatedTime > STALE_MS) {
+    return { status: 'unavailable' };
+  }
+
+  return { status: 'verified', percent, windowLabel, updatedAt };
+}
+
 export default function TrustStrip() {
   const { ref, isInView } = useInView({ threshold: 0.1 });
   const { integrations, uptime } = trustData;
   const audits = trustData.audits as { eyebrow: string; items: AuditItem[] };
 
-  const [uptimePercent, setUptimePercent] = useState(uptime.fallbackPercent);
-  const [uptimeLoaded, setUptimeLoaded] = useState(false);
+  const [uptimeState, setUptimeState] = useState<UptimeState>({ status: 'unavailable' });
 
   useEffect(() => {
     if (!uptimeApiUrl) return;
@@ -51,16 +79,12 @@ export default function TrustStrip() {
         const res = await fetch(uptimeApiUrl, { headers: { Accept: 'application/json' } });
         if (!res.ok) throw new Error('Uptime endpoint unavailable');
         const payload: unknown = await res.json();
-        const percent =
-          payload && typeof payload === 'object' && 'uptimePercent' in payload
-            ? String((payload as { uptimePercent: unknown }).uptimePercent)
-            : null;
-        if (!cancelled && percent) {
-          setUptimePercent(percent);
-          setUptimeLoaded(true);
+        const state = parseUptimePayload(payload);
+        if (!cancelled) {
+          setUptimeState(state);
         }
       } catch {
-        // Keep the static fallback from trust.json — no visible change, no layout shift.
+        // Fetch failed — leave the unavailable state in place.
       }
     }
 
@@ -70,6 +94,8 @@ export default function TrustStrip() {
       cancelled = true;
     };
   }, []);
+
+  const uptimeVerified = uptimeState.status === 'verified';
 
   return (
     <section
@@ -134,24 +160,51 @@ export default function TrustStrip() {
           target="_blank"
           onClick={trackOutbound('other')}
           rel="noopener noreferrer"
-          aria-label={`Open the Wraith Protocol status page — ${uptimePercent}% uptime, ${uptime.windowLabel.toLowerCase()}`}
+          aria-label={
+            uptimeVerified
+              ? `Open the Wraith Protocol status page — ${(uptimeState as Extract<UptimeState, { status: 'verified' }>).percent}% uptime, ${(uptimeState as Extract<UptimeState, { status: 'verified' }>).windowLabel.toLowerCase()}`
+              : 'Open the Wraith Protocol status page — uptime data unavailable'
+          }
           className="group flex flex-col justify-center gap-1 border border-outline-variant-30 bg-surface-container p-5 transition-colors duration-150 hover:border-outline"
           data-reveal={isInView}
           style={{ transitionDelay: isInView ? '180ms' : '0ms' }}
         >
           <span className="flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[1.5px] text-outline">
             <span
-              className={`h-1.5 w-1.5 rounded-full ${uptimeLoaded ? 'bg-tertiary' : 'bg-outline'}`}
+              className={`h-1.5 w-1.5 rounded-full ${uptimeVerified ? 'bg-tertiary' : 'bg-outline'}`}
               aria-hidden="true"
             />
             {uptime.eyebrow}
           </span>
-          <span className="font-heading text-[24px] font-bold tracking-[-1px] text-on-surface">
-            {uptimePercent}%
-          </span>
-          <span className="font-body text-[11px] leading-[1.4] text-on-surface-variant">
-            {uptime.windowLabel}
-          </span>
+
+          {uptimeVerified ? (
+            <>
+              <span className="font-heading text-[24px] font-bold tracking-[-1px] text-on-surface">
+                {(uptimeState as Extract<UptimeState, { status: 'verified' }>).percent}%
+              </span>
+              <span className="font-body text-[11px] leading-[1.4] text-on-surface-variant">
+                {(uptimeState as Extract<UptimeState, { status: 'verified' }>).windowLabel}
+              </span>
+              <span className="font-body text-[10px] leading-[1.4] text-outline">
+                Updated{' '}
+                {new Date(
+                  (uptimeState as Extract<UptimeState, { status: 'verified' }>).updatedAt,
+                ).toLocaleString(undefined, {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </span>
+            </>
+          ) : (
+            <span
+              className="font-body text-[13px] leading-[1.4] text-on-surface-variant"
+              data-testid="uptime-unavailable"
+            >
+              Uptime data unavailable
+            </span>
+          )}
         </a>
       </div>
     </section>

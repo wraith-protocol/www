@@ -24,8 +24,6 @@
   },
   "uptime": {
     "eyebrow": "Reliability",
-    "fallbackPercent": "99.95",
-    "windowLabel": "Last 90 days",
     "statusPageUrl": "https://usewraith.xyz/status"
   }
 }
