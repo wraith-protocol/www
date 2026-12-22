@@ -66,8 +66,13 @@ const inFlight = new Map<string, Promise<unknown>>();
 
 /** Drop cached status/metrics responses (all, or one endpoint key). */
 export function invalidateApiCache(key?: string): void {
-  if (key) cache.delete(key);
-  else cache.clear();
+  if (key) {
+    cache.delete(key);
+    inFlight.delete(key);
+  } else {
+    cache.clear();
+    inFlight.clear();
+  }
 }
 
 function endpointUrl(override: string | undefined, path: string): string | null {
@@ -86,20 +91,37 @@ function validateStatus(payload: unknown): StatusResponse {
     throw new ApiError('parse', 'Status response has no components');
   }
   const components = payload.components as ComponentStatus[];
-  if (!components.some((c) => isRecord(c) && typeof c.name === 'string' && /stellar/i.test(c.name))) {
+  for (const c of components) {
+    if (
+      !isRecord(c) ||
+      typeof c.id !== 'string' ||
+      typeof c.name !== 'string' ||
+      (c.status !== 'operational' && c.status !== 'degraded' && c.status !== 'outage') ||
+      !Array.isArray(c.uptime90Days) ||
+      !c.uptime90Days.every((v) => typeof v === 'number' && Number.isFinite(v)) ||
+      typeof c.latencyMs !== 'number' ||
+      !Number.isFinite(c.latencyMs)
+    ) {
+      throw new ApiError('parse', 'Status component has incomplete fields');
+    }
+  }
+  if (!components.some((c) => /stellar/i.test(c.name))) {
     throw new ApiError('parse', 'Status response is missing Stellar');
   }
   return { components };
 }
 
 function validateStatusSummary(payload: unknown): StatusSummary {
-  if (!isRecord(payload)) throw new ApiError('parse', 'Status summary is not an object');
-  const label = typeof payload.label === 'string' ? payload.label : 'Status unavailable';
-  const tone =
-    payload.tone === 'green' || payload.tone === 'yellow' || payload.tone === 'red'
-      ? payload.tone
-      : 'neutral';
-  return { label, tone };
+  // Same endpoint/contract as getStatus: derive the footer summary from
+  // the validated components instead of expecting a {label,tone} payload.
+  const { components } = validateStatus(payload);
+  if (components.some((c) => c.status === 'outage')) {
+    return { label: 'Service outage', tone: 'red' };
+  }
+  if (components.some((c) => c.status === 'degraded')) {
+    return { label: 'Degraded performance', tone: 'yellow' };
+  }
+  return { label: 'All systems normal', tone: 'green' };
 }
 
 function validateUptime(payload: unknown): UptimeResponse {
@@ -277,13 +299,14 @@ export const apiClient = {
     );
   },
   /** Footer status summary from the same status endpoint. */
-  getStatusSummary(options?: ApiRequestOptions): Promise<StatusSummary> {
-    return getJson(
-      'status-summary',
-      endpointUrl(import.meta.env.VITE_STATUS_API_URL as string | undefined, '/status'),
-      validateStatusSummary,
-      options,
+  async getStatusSummary(options?: ApiRequestOptions): Promise<StatusSummary> {
+    const url = endpointUrl(
+      import.meta.env.VITE_STATUS_API_URL as string | undefined,
+      '/status',
     );
+    // Preserve the Footer's previous no-endpoint default.
+    if (!url) return { label: 'All systems normal', tone: 'green' };
+    return getJson('status-summary', url, validateStatusSummary, options);
   },
   /**
    * JSON-RPC POST for metrics (Soroban RPC). Same timeout/abort/body bounds

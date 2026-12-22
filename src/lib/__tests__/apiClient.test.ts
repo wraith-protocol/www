@@ -157,9 +157,29 @@ describe('apiClient', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('validates footer status summary', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ label: 'All systems normal', tone: 'green' })));
-    await expect(apiClient.getStatusSummary()).resolves.toEqual({ label: 'All systems normal', tone: 'green' });
+  it('derives footer summary from status components', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(statusPayload)));
+    await expect(apiClient.getStatusSummary()).resolves.toEqual({
+      label: 'All systems normal',
+      tone: 'green',
+    });
+  });
+
+  it('footer summary defaults when no endpoint configured', async () => {
+    vi.stubEnv('VITE_STATUS_API_URL', '');
+    vi.stubEnv('VITE_API_BASE_URL', '');
+    await expect(apiClient.getStatusSummary()).resolves.toEqual({
+      label: 'All systems normal',
+      tone: 'green',
+    });
+  });
+
+  it('rejects incomplete component fields', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ components: [{ name: 'Stellar' }] })),
+    );
+    await expect(apiClient.getStatus()).rejects.toMatchObject({ kind: 'parse' });
   });
 
   it('postJson sends JSON-RPC body through the shared client', async () => {
