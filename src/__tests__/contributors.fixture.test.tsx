@@ -4,6 +4,8 @@ import {
   buildContributorLeaderboard,
   fetchAllContributors,
 } from '../../scripts/gen-contributors.mjs';
+import contributorsData from '../data/contributors.json';
+import waveSourceData from '../data/contributors-wave-source.json';
 import { ContributorCard, type Contributor } from '../pages/Contributors';
 import fixture from './fixtures/contributors-wave.fixture.json';
 
@@ -82,6 +84,34 @@ describe('contributor Wave fixture', () => {
       if (contributor.waves.length === 0) {
         expect(within(link).queryByText(/Wave/)).not.toBeInTheDocument();
       }
+    }
+  });
+
+  it('matches the shipped leaderboard to the verified participation source', () => {
+    const sourceByLogin = new Map(
+      waveSourceData.map((record) => [record.githubLogin.toLowerCase(), record]),
+    );
+    const leaderboardByLogin = new Map(
+      (contributorsData as Contributor[]).map((contributor) => [
+        contributor.username.toLowerCase(),
+        contributor,
+      ]),
+    );
+
+    expect(sourceByLogin.has('ghost')).toBe(false);
+    expect(sourceByLogin.size).toBe(leaderboardByLogin.size);
+
+    for (const contributor of contributorsData as Contributor[]) {
+      const source = sourceByLogin.get(contributor.username.toLowerCase());
+      expect(source, `Missing wave source for ${contributor.username}`).toBeDefined();
+      expect(contributor.waves).toEqual(source?.waves);
+
+      const githubId = Number(contributor.avatar.match(/\/u\/(\d+)/)?.[1]);
+      expect(githubId).toBe(source?.githubId);
+    }
+
+    for (const record of waveSourceData) {
+      expect(leaderboardByLogin.has(record.githubLogin.toLowerCase())).toBe(true);
     }
   });
 });
