@@ -7,6 +7,7 @@ import { isDNTEnabled, useVitals } from '../hooks/useVitals';
 import * as analytics from '../analytics';
 import { renderHook, act } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
+import { getVitalsSummary } from '../data/vitalsData';
 
 describe('DNT Helper & Web Vitals Hook', () => {
   const originalNavigator = window.navigator;
@@ -68,6 +69,57 @@ describe('DNT Helper & Web Vitals Hook', () => {
         page: '/',
       },
     });
+  });
+});
+
+describe('Data provenance labels (vitalsData)', () => {
+  it('marks every daily point as synthetic when no live overrides are provided', () => {
+    const summary = getVitalsSummary('LCP', 'All Pages');
+    expect(summary.provenance).toBe('synthetic');
+    expect(summary.dailyPoints).toHaveLength(30);
+    summary.dailyPoints.forEach((pt) => {
+      expect(pt.isSynthetic).toBe(true);
+    });
+  });
+
+  it("marks provenance as mixed and today's point as non-synthetic when live overrides are present", () => {
+    const summary = getVitalsSummary('LCP', 'All Pages', [
+      { page: '/', metric: 'LCP', value: 1.1 },
+    ]);
+    expect(summary.provenance).toBe('mixed');
+    // All historical points (index 0–28) stay synthetic
+    for (let i = 0; i < 29; i++) {
+      expect(summary.dailyPoints[i]!.isSynthetic).toBe(true);
+    }
+    // Today's point (index 29) is not purely synthetic
+    expect(summary.dailyPoints[29]!.isSynthetic).toBe(false);
+  });
+
+  it('provides a computedAt timestamp close to the current time', () => {
+    const before = Date.now();
+    const summary = getVitalsSummary('INP', '/faq');
+    const after = Date.now();
+    expect(summary.computedAt).toBeGreaterThanOrEqual(before);
+    expect(summary.computedAt).toBeLessThanOrEqual(after);
+  });
+
+  it('marks all points as synthetic for every metric type without overrides', () => {
+    (['LCP', 'INP', 'CLS'] as const).forEach((metric) => {
+      const summary = getVitalsSummary(metric, 'All Pages');
+      expect(summary.provenance).toBe('synthetic');
+      summary.dailyPoints.forEach((pt) => {
+        expect(pt.isSynthetic).toBe(true);
+      });
+    });
+  });
+
+  it('never falls back to synthetic without a provenance label — provenance is always defined', () => {
+    const summary = getVitalsSummary('CLS', '/stellar');
+    // provenance must always be one of the defined values
+    expect(['synthetic', 'mixed', 'live']).toContain(summary.provenance);
+    // computedAt must always be a valid timestamp
+    expect(typeof summary.computedAt).toBe('number');
+    expect(summary.computedAt).toBeGreaterThan(0);
   });
 });
 
@@ -197,5 +249,60 @@ describe('Web Vitals Dashboard Page (/vitals)', () => {
     await screen.findByRole('heading', { name: /web vitals dashboard/i, level: 1 });
 
     expect(screen.getByText(/no incidents reported in the last 30 days/i)).toBeInTheDocument();
+  });
+
+  it('shows the synthetic data disclosure notice in the page header', async () => {
+    render(
+      <HelmetProvider>
+        <App />
+      </HelmetProvider>,
+    );
+
+    await screen.findByRole('heading', { name: /web vitals dashboard/i, level: 1 });
+
+    expect(screen.getByRole('note', { name: /data source disclosure/i })).toBeInTheDocument();
+    expect(screen.getByText(/synthetic data notice/i)).toBeInTheDocument();
+  });
+
+  it('displays SYNTHETIC DATA provenance badges on the metric overview cards', async () => {
+    render(
+      <HelmetProvider>
+        <App />
+      </HelmetProvider>,
+    );
+
+    await screen.findByRole('heading', { name: /web vitals dashboard/i, level: 1 });
+
+    // Each of the three metric cards should carry a provenance badge
+    const provenanceBadges = screen.getAllByText(/synthetic data/i);
+    // At minimum the chart and all three metric cards surface a badge
+    expect(provenanceBadges.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('labels sample counts as synthetic on the metric cards', async () => {
+    render(
+      <HelmetProvider>
+        <App />
+      </HelmetProvider>,
+    );
+
+    await screen.findByRole('heading', { name: /web vitals dashboard/i, level: 1 });
+
+    // The metric cards render "synthetic samples" not bare "samples"
+    const syntheticSampleLabels = screen.getAllByText(/synthetic samples/i);
+    expect(syntheticSampleLabels.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('shows a computed-at timestamp on the chart section', async () => {
+    render(
+      <HelmetProvider>
+        <App />
+      </HelmetProvider>,
+    );
+
+    await screen.findByRole('heading', { name: /web vitals dashboard/i, level: 1 });
+
+    // The chart header renders "computed HH:MM:SS AM/PM"
+    expect(screen.getByText(/computed \d/i)).toBeInTheDocument();
   });
 });
