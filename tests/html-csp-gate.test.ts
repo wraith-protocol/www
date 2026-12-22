@@ -50,8 +50,7 @@ describe('post-build HTML/CSP gate', () => {
   });
 
   it('validates critical CSP directives and origins', () => {
-    const good =
-      "default-src 'self'; script-src 'self' 'unsafe-inline' https://plausible.io; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+    const good = `default-src 'self'; script-src 'self' ${(policy.approvedInlineScriptHashes ?? []).join(' ')} https://plausible.io; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`;
     expect(validateCsp(good, policy)).toEqual([]);
     const bad = "default-src *; script-src https://evil.example";
     const errors = validateCsp(bad, policy);
@@ -62,6 +61,14 @@ describe('post-build HTML/CSP gate', () => {
     const html = goodHtml.replace('window.__gate = true;', 'window.__evil = true;');
     const { errors } = validateHtml(html, policy);
     expect(errors.some((e: string) => e.includes('unapproved inline script'))).toBe(true);
+  });
+
+  it('rejects unsafe-inline script-src and missing approved hashes', () => {
+    const unsafe =
+      "default-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+    const errors = validateCsp(unsafe, policy);
+    expect(errors.some((e: string) => e.includes("must not allow 'unsafe-inline'"))).toBe(true);
+    expect(errors.some((e: string) => e.includes('missing approved inline hash'))).toBe(true);
   });
 
   it('hashes are deterministic', () => {

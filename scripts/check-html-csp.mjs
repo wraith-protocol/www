@@ -116,6 +116,15 @@ export function validateCsp(csp, policy) {
       }
     }
   }
+  const scriptSrc = directives.get('script-src') ?? [];
+  if (scriptSrc.includes("'unsafe-inline'")) {
+    errors.push("CSP script-src must not allow 'unsafe-inline'; use approved hashes");
+  }
+  for (const hash of policy.approvedInlineScriptHashes ?? []) {
+    if (!scriptSrc.includes(hash)) {
+      errors.push(`CSP script-src missing approved inline hash: ${hash}`);
+    }
+  }
   for (const name of ['script-src', 'style-src']) {
     for (const token of directives.get(name) ?? []) {
       if (/^https?:\/\//.test(token)) {
