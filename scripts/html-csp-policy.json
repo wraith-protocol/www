@@ -1,11 +1,7 @@
 {
-  "approvedScriptOrigins": [
-    "https://plausible.io"
-  ],
+  "approvedScriptOrigins": ["https://plausible.io"],
   "approvedStyleOrigins": [],
-  "approvedImageOrigins": [
-    "https://usewraith.xyz"
-  ],
+  "approvedImageOrigins": ["https://usewraith.xyz"],
   "approvedFontOrigins": [],
   "approvedConnectOrigins": [
     "https://plausible.io",
@@ -17,24 +13,12 @@
   ],
   "allowInlineScript": false,
   "allowInlineStyle": true,
-  "requiredMeta": [
-    "charset",
-    "viewport",
-    "description"
-  ],
+  "requiredMeta": ["charset", "viewport", "description"],
   "requiredCspDirectives": {
-    "default-src": [
-      "'self'"
-    ],
-    "object-src": [
-      "'none'"
-    ],
-    "base-uri": [
-      "'self'"
-    ],
-    "frame-ancestors": [
-      "'none'"
-    ]
+    "default-src": ["'self'"],
+    "object-src": ["'none'"],
+    "base-uri": ["'self'"],
+    "frame-ancestors": ["'none'"]
   },
   "approvedInlineScriptHashes": [
     "'sha256-+TeKa+WdnswTcgse/99ToGB5BYtJQW/l5mxxF4OdETk='",

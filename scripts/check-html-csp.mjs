@@ -149,7 +149,11 @@ async function collectHtml(dir) {
   return files;
 }
 
-export async function runGate({ distDir = 'dist', policyPath = 'scripts/html-csp-policy.json', vercelPath = 'vercel.json' } = {}) {
+export async function runGate({
+  distDir = 'dist',
+  policyPath = 'scripts/html-csp-policy.json',
+  vercelPath = 'vercel.json',
+} = {}) {
   const policy = JSON.parse(await readFile(policyPath, 'utf8'));
   const errors = [];
   const hashes = { script: new Set(), style: new Set() };
@@ -180,7 +184,10 @@ export async function runGate({ distDir = 'dist', policyPath = 'scripts/html-csp
       scriptSrcHashes: [...hashes.script].sort(),
       styleSrcHashes: [...hashes.style].sort(),
     };
-    await writeFile(join(distDir, 'csp-inline-hashes.json'), `${JSON.stringify(generated, null, 2)}\n`);
+    await writeFile(
+      join(distDir, 'csp-inline-hashes.json'),
+      `${JSON.stringify(generated, null, 2)}\n`,
+    );
   }
   return { errors, filesChecked: files.length };
 }
@@ -192,5 +199,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for (const error of errors) console.error(`  - ${error}`);
     process.exit(1);
   }
-  console.log(`HTML/CSP gate passed for ${filesChecked} HTML file(s); inline hashes written to dist/csp-inline-hashes.json`);
+  console.log(
+    `HTML/CSP gate passed for ${filesChecked} HTML file(s); inline hashes written to dist/csp-inline-hashes.json`,
+  );
 }

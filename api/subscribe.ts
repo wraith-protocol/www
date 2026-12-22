@@ -4,8 +4,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { SUBSCRIBE_API_SECURITY_HEADERS } from '../src/utils/security-headers';
 
 /**
- * Vercel serverless function — not part of the Vite/tsc build (only `src` is
- * type-checked by `tsc -b`); Vercel transpiles this file independently at deploy time.
+ * Vercel serverless function — type-checked independently by `tsconfig.api.json`
+ * (`pnpm typecheck:api`) with explicit Node runtime types and no DOM globals;
+ * Vercel transpiles this file independently at deploy time.
  *
  * Proxies subscribe requests to Buttondown server-side so no third-party JS or
  * API key is ever exposed to the client. Requires BUTTONDOWN_API_KEY to be set
@@ -21,6 +22,47 @@ import { SUBSCRIBE_API_SECURITY_HEADERS } from '../src/utils/security-headers';
 
 type SubscribeBody = { email?: unknown; tag?: unknown };
 type SubscribeRequest = IncomingMessage;
+
+/** Validated server environment required by the subscribe handler. */
+export interface SubscribeEnv {
+  readonly BUTTONDOWN_API_KEY: string;
+}
+
+/** Outgoing payload sent to the Buttondown subscribers endpoint. */
+export interface ButtondownSubscribePayload {
+  readonly email: string;
+  readonly tags: readonly [string];
+  readonly type: 'unconfirmed';
+}
+
+/** Validated error response subset returned by Buttondown on 400/422. */
+export interface ButtondownErrorResponse {
+  readonly code?: string;
+}
+
+/**
+ * Validates required serverless environment variables before calling upstream.
+ * Returns `null` when `BUTTONDOWN_API_KEY` is missing or whitespace-only.
+ */
+export function readSubscribeEnv(env: NodeJS.ProcessEnv = process.env): SubscribeEnv | null {
+  const apiKey = env.BUTTONDOWN_API_KEY?.trim();
+  if (!apiKey) return null;
+  return { BUTTONDOWN_API_KEY: apiKey };
+}
+
+/**
+ * Runtime type guard for Buttondown 400/422 JSON error bodies.
+ * Never trusts unvalidated provider JSON or casts with `as`.
+ */
+export function parseButtondownErrorResponse(value: unknown): ButtondownErrorResponse | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+  if ('code' in value && typeof value.code === 'string') {
+    return { code: value.code };
+  }
+  return {};
+}
 
 const SUPPORTED_TAGS = new Set(['newsletter', 'careers']);
 export const MAX_REQUEST_BODY_BYTES = 2048;
@@ -216,13 +258,18 @@ async function submitToProvider(
   const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
 
   try {
+    const requestPayload: ButtondownSubscribePayload = {
+      email: rawEmail,
+      tags: [tag],
+      type: 'unconfirmed',
+    };
     const bdRes = await fetch(BUTTONDOWN_API_URL, {
       method: 'POST',
       headers: {
         Authorization: `Token ${apiKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ email: rawEmail, tags: [tag], type: 'unconfirmed' }),
+      body: JSON.stringify(requestPayload),
       signal: controller.signal,
     });
 
@@ -232,15 +279,17 @@ async function submitToProvider(
     }
 
     if (bdRes.status === 400 || bdRes.status === 422) {
-      let code: unknown;
+      let parsedError: ButtondownErrorResponse | null = null;
       try {
-        const body = (await bdRes.json()) as Record<string, unknown> | null;
-        code = body?.code;
+        parsedError = parseButtondownErrorResponse(await bdRes.json());
       } catch {
-        code = undefined;
+        parsedError = null;
       }
 
-      if (code === 'email_already_exists' || code === 'subscriber_already_exists') {
+      if (
+        parsedError?.code === 'email_already_exists' ||
+        parsedError?.code === 'subscriber_already_exists'
+      ) {
         logEvent(requestId, 'subscribed', 201);
         return { status: 201, payload: { ok: true } };
       }
@@ -285,12 +334,13 @@ export default async function handler(req: SubscribeRequest, res: ServerResponse
     return;
   }
 
-  const apiKey = process.env.BUTTONDOWN_API_KEY;
-  if (!apiKey) {
+  const env = readSubscribeEnv();
+  if (!env) {
     logEvent(requestId, 'not_configured', 500);
     sendError(res, requestId, 'not_configured');
     return;
   }
+  const apiKey = env.BUTTONDOWN_API_KEY;
 
   const contentType = req.headers['content-type'];
   const mediaType = typeof contentType === 'string' ? contentType.split(';', 1)[0]?.trim() : '';

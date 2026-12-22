@@ -14,7 +14,11 @@ const goodHtml = `<!doctype html><html><head>
 
 describe('post-build HTML/CSP gate', () => {
   it('accepts approved output and hashes inline script/style', () => {
-    const { errors, inlineHashes } = validateHtml(goodHtml, { ...policy, approvedInlineScriptHashes: [sha256Base64('window.__gate = true;')] }, 'index.html');
+    const { errors, inlineHashes } = validateHtml(
+      goodHtml,
+      { ...policy, approvedInlineScriptHashes: [sha256Base64('window.__gate = true;')] },
+      'index.html',
+    );
     expect(errors).toEqual([]);
     expect(inlineHashes.script).toHaveLength(1);
     expect(inlineHashes.style).toHaveLength(1);
@@ -52,7 +56,7 @@ describe('post-build HTML/CSP gate', () => {
   it('validates critical CSP directives and origins', () => {
     const good = `default-src 'self'; script-src 'self' ${(policy.approvedInlineScriptHashes ?? []).join(' ')} https://plausible.io; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`;
     expect(validateCsp(good, policy)).toEqual([]);
-    const bad = "default-src *; script-src https://evil.example";
+    const bad = 'default-src *; script-src https://evil.example';
     const errors = validateCsp(bad, policy);
     expect(errors.length).toBeGreaterThan(0);
   });
