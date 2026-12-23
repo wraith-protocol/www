@@ -111,10 +111,7 @@ function validateStatus(payload: unknown): StatusResponse {
   return { components };
 }
 
-function validateStatusSummary(payload: unknown): StatusSummary {
-  // Same endpoint/contract as getStatus: derive the footer summary from
-  // the validated components instead of expecting a {label,tone} payload.
-  const { components } = validateStatus(payload);
+function summarizeStatus({ components }: StatusResponse): StatusSummary {
   if (components.some((c) => c.status === 'outage')) {
     return { label: 'Service outage', tone: 'red' };
   }
@@ -300,10 +297,7 @@ export const apiClient = {
   },
   /** Footer status summary from the same status endpoint. */
   async getStatusSummary(options?: ApiRequestOptions): Promise<StatusSummary> {
-    const url = endpointUrl(import.meta.env.VITE_STATUS_API_URL as string | undefined, '/status');
-    // Preserve the Footer's previous no-endpoint default.
-    if (!url) return { label: 'All systems normal', tone: 'green' };
-    return getJson('status-summary', url, validateStatusSummary, options);
+    return summarizeStatus(await this.getStatus(options));
   },
   /**
    * JSON-RPC POST for metrics (Soroban RPC). Same timeout/abort/body bounds

@@ -167,13 +167,17 @@ describe('apiClient', () => {
     });
   });
 
-  it('footer summary defaults when no endpoint configured', async () => {
+  it('footer summary rejects when no endpoint configured', async () => {
     vi.stubEnv('VITE_STATUS_API_URL', '');
     vi.stubEnv('VITE_API_BASE_URL', '');
-    await expect(apiClient.getStatusSummary()).resolves.toEqual({
-      label: 'All systems normal',
-      tone: 'green',
-    });
+    await expect(apiClient.getStatusSummary()).rejects.toMatchObject({ kind: 'network' });
+  });
+
+  it('footer summary shares the status request', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(statusPayload));
+    vi.stubGlobal('fetch', fetchMock);
+    await Promise.all([apiClient.getStatus(), apiClient.getStatusSummary()]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('rejects incomplete component fields', async () => {
