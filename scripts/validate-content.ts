@@ -16,6 +16,7 @@ import { readFileSync, readdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { isIsoDate } from '../src/utils/date.ts';
+import { WAVE_EVIDENCE_URL, WAVE_LABEL } from './gen-contributors.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -320,7 +321,10 @@ function validateContributorsWaveSource(file: string): void {
     };
     requireNonEmpty(ctx, entry, 'githubLogin');
     requireNumber(ctx, entry, 'githubId');
-    requireArray(ctx, entry, 'waves');
+    requireArray(ctx, entry, 'participation');
+    if ('waves' in entry) {
+      fail(ctx, 'field "waves" is not allowed; list each Wave under "participation" with evidence');
+    }
 
     const githubId = entry['githubId'];
     if (isNumber(githubId) && (!Number.isInteger(githubId) || githubId <= 0)) {
@@ -342,19 +346,63 @@ function validateContributorsWaveSource(file: string): void {
       }
     }
 
-    const waves = entry['waves'];
-    if (isArray(waves)) {
-      if (waves.length === 0) {
-        fail(ctx, 'field "waves" must contain at least one wave');
+    const participation = entry['participation'];
+    if (!isArray(participation)) return;
+
+    if (participation.length === 0) {
+      fail(ctx, 'field "participation" must list at least one evidenced Wave');
+    }
+
+    const seenWaves = new Set<string>();
+    participation.forEach((item, p) => {
+      const field = `participation[${p}]`;
+      if (!isObject(item)) {
+        fail(ctx, `field "${field}" must be an object`);
+        return;
       }
-      waves.forEach((wave, waveIndex) => {
-        if (!isNonEmptyString(wave)) {
-          fail(ctx, `field "waves[${waveIndex}]" must be a non-empty string`);
+
+      const wave = item['wave'];
+      const waveNumber = isString(wave) ? WAVE_LABEL.exec(wave)?.[1] : undefined;
+      if (waveNumber === undefined) {
+        fail(ctx, `field "${field}.wave" must look like "Wave 1"`);
+      } else if (!knownWaveIds.has(`wave-${waveNumber}`)) {
+        fail(ctx, `field "${field}.wave" "${wave}" is not a Wave listed in wave.json`);
+      } else if (seenWaves.has(wave as string)) {
+        fail(ctx, `duplicate Wave "${wave}"`);
+      } else {
+        seenWaves.add(wave as string);
+      }
+
+      const evidence = item['evidence'];
+      if (!isArray(evidence) || evidence.length === 0) {
+        fail(ctx, `field "${field}.evidence" must list at least one PR or issue`);
+        return;
+      }
+      evidence.forEach((ref, e) => {
+        const url = isObject(ref) ? ref['url'] : undefined;
+        if (!isString(url) || !WAVE_EVIDENCE_URL.test(url)) {
+          fail(
+            ctx,
+            `field "${field}.evidence[${e}].url" must be a github.com/wraith-protocol PR or issue URL`,
+          );
         }
       });
-    }
+    });
   });
 }
+
+/** Wave ids (`wave-1`, …) declared in wave.json, used to reject unknown Waves. */
+function loadKnownWaveIds(): Set<string> {
+  const data = loadJson(join(dataDir, 'wave.json')) as {
+    currentWave?: { id?: string };
+    pastWaves?: Array<{ id?: string }>;
+  };
+  return new Set(
+    [data.currentWave?.id, ...(data.pastWaves ?? []).map((w) => w.id)].filter(isString),
+  );
+}
+
+const knownWaveIds = loadKnownWaveIds();
 
 // ── faq.json ───────────────────────────────────────────────────────────────
 

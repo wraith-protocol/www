@@ -62,6 +62,30 @@ export async function fetchAllContributors(fetchImpl = fetch) {
   return contributors;
 }
 
+export const WAVE_EVIDENCE_URL =
+  /^https:\/\/github\.com\/wraith-protocol\/[A-Za-z0-9._-]+\/(?:pull|issues)\/[1-9]\d*$/;
+export const WAVE_LABEL = /^Wave (0|[1-9]\d*)$/;
+
+/**
+ * Returns the Wave labels a source record can prove. A Wave counts only when
+ * it lists at least one GitHub PR or issue in the wraith-protocol org; a Wave
+ * without evidence gets no badge.
+ */
+export function verifiedWaves(record) {
+  const waves = [];
+
+  for (const entry of record.participation ?? []) {
+    const evidence = (entry.evidence ?? []).filter(
+      (ref) => typeof ref?.url === 'string' && WAVE_EVIDENCE_URL.test(ref.url),
+    );
+    if (WAVE_LABEL.test(entry.wave) && evidence.length > 0 && !waves.includes(entry.wave)) {
+      waves.push(entry.wave);
+    }
+  }
+
+  return waves;
+}
+
 function indexWaveSource(waveSource) {
   const byGithubId = new Map();
 
@@ -97,7 +121,7 @@ export function buildContributorLeaderboard(contributors, waveSource, optOutList
         avatar: contributor.avatar_url,
         profile: contributor.html_url,
         prCount: contributor.contributions,
-        waves: sourceRecord ? [...sourceRecord.waves] : [],
+        waves: sourceRecord ? verifiedWaves(sourceRecord) : [],
       };
     })
     .sort(

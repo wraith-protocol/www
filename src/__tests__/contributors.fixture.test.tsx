@@ -1,8 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  WAVE_EVIDENCE_URL,
   buildContributorLeaderboard,
   fetchAllContributors,
+  verifiedWaves,
 } from '../../scripts/gen-contributors.mjs';
 import contributorsData from '../data/contributors.json';
 import waveSourceData from '../data/contributors-wave-source.json';
@@ -87,31 +89,36 @@ describe('contributor Wave fixture', () => {
     }
   });
 
-  it('matches the shipped leaderboard to the verified participation source', () => {
-    const sourceByLogin = new Map(
-      waveSourceData.map((record) => [record.githubLogin.toLowerCase(), record]),
-    );
-    const leaderboardByLogin = new Map(
-      (contributorsData as Contributor[]).map((contributor) => [
-        contributor.username.toLowerCase(),
-        contributor,
-      ]),
-    );
+  it('omits a badge when the Wave has no evidence or evidence outside wraith-protocol', () => {
+    const [record] = fixture.waveSource.filter((r) => r.githubLogin === 'no-source');
+    expect(verifiedWaves(record!)).toEqual([]);
 
-    expect(sourceByLogin.has('ghost')).toBe(false);
-    expect(sourceByLogin.size).toBe(leaderboardByLogin.size);
+    for (const url of [
+      'https://github.com/wraith-protocol/www/pull/12',
+      'https://github.com/wraith-protocol/sdk/issues/7',
+    ]) {
+      expect(WAVE_EVIDENCE_URL.test(url), url).toBe(true);
+    }
+    for (const url of [
+      'https://github.com/someone-else/www/pull/12',
+      'https://github.com/wraith-protocol/www/pull/0',
+      'https://github.com/wraith-protocol/www/commits/main',
+      'http://github.com/wraith-protocol/www/pull/12',
+      'https://github.com/wraith-protocol/www/pull/12#discussion',
+    ]) {
+      expect(WAVE_EVIDENCE_URL.test(url), url).toBe(false);
+    }
+  });
+
+  it('ships a Wave badge only where the source record carries evidence for it', () => {
+    const waveSource = waveSourceData as Parameters<typeof verifiedWaves>[0][];
+    const sourceById = new Map(waveSource.map((record) => [record.githubId, record]));
 
     for (const contributor of contributorsData as Contributor[]) {
-      const source = sourceByLogin.get(contributor.username.toLowerCase());
-      expect(source, `Missing wave source for ${contributor.username}`).toBeDefined();
-      expect(contributor.waves).toEqual(source?.waves);
-
       const githubId = Number(contributor.avatar.match(/\/u\/(\d+)/)?.[1]);
-      expect(githubId).toBe(source?.githubId);
-    }
-
-    for (const record of waveSourceData) {
-      expect(leaderboardByLogin.has(record.githubLogin.toLowerCase())).toBe(true);
+      const source = sourceById.get(githubId);
+      const expected = source ? verifiedWaves(source) : [];
+      expect(contributor.waves, contributor.username).toEqual(expected);
     }
   });
 });

@@ -3,12 +3,33 @@
     {
       "githubId": 10137,
       "githubLogin": "ghost",
-      "waves": ["Wave 1"]
+      "participation": [
+        {
+          "wave": "Wave 1",
+          "evidence": [{ "url": "https://github.com/wraith-protocol/www/pull/1" }]
+        }
+      ]
     },
     {
       "githubId": 202,
       "githubLogin": "renamed-old",
-      "waves": ["Wave 2"]
+      "participation": [
+        {
+          "wave": "Wave 2",
+          "evidence": [{ "url": "https://github.com/wraith-protocol/sdk/issues/2" }]
+        }
+      ]
+    },
+    {
+      "githubId": 404,
+      "githubLogin": "no-source",
+      "participation": [
+        { "wave": "Wave 1", "evidence": [] },
+        {
+          "wave": "Wave 3",
+          "evidence": [{ "url": "https://github.com/someone-else/www/pull/3" }]
+        }
+      ]
     }
   ],
   "optOut": ["opted-out"],
