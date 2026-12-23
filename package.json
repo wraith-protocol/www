@@ -76,7 +76,8 @@
     "typescript": "^6.0.2",
     "vite": "^8.0.8",
     "vitest": "^4.1.9",
-    "vitest-axe": "^0.1.0"
+    "vitest-axe": "^0.1.0",
+    "yaml": "^2.9.1"
   },
   "packageManager": "pnpm@10.28.2",
   "pnpm": {

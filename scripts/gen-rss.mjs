@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { slugifyTag, parseTags, isValidArchiveSlug } from './feed-utils.mjs';
@@ -8,6 +8,7 @@ const __dirname = dirname(__filename);
 const rootDir = join(__dirname, '..');
 const publicDir = join(rootDir, 'public');
 const distDir = join(rootDir, 'dist');
+const manifestPath = join(rootDir, 'src', 'data', 'blog-manifest.json');
 const siteUrl = 'https://usewraith.xyz';
 
 function escapeXml(value) {
@@ -47,85 +48,28 @@ function resolveAuthorName(authorId) {
   return authorId;
 }
 
-function parseFrontmatter(content) {
-  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (!match) return { metadata: {}, content };
-  const yaml = match[1];
-  const body = content.slice(match[0].length).trim();
-  const metadata = {};
-
-  yaml.split('\n').forEach((line) => {
-    const colonIdx = line.indexOf(':');
-    if (colonIdx > -1) {
-      const key = line.slice(0, colonIdx).trim();
-      let value = line.slice(colonIdx + 1).trim();
-      if (
-        (value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'"))
-      ) {
-        value = value.slice(1, -1);
-      }
-      metadata[key] = value;
-    }
-  });
-
-  return { metadata, content: body };
-}
-
-export function getPosts() {
-  const postsMap = new Map();
-
-  // 1. Read MDX posts from src/content/blog/
-  const blogDir = join(rootDir, 'src', 'content', 'blog');
-  if (existsSync(blogDir)) {
-    const files = readdirSync(blogDir).filter((f) => f.endsWith('.mdx') || f.endsWith('.md'));
-    for (const file of files) {
-      const slug = file.replace(/\.mdx?$/, '');
-      const rawContent = readFileSync(join(blogDir, file), 'utf8');
-      const { metadata, content } = parseFrontmatter(rawContent);
-
-      if (metadata.title) {
-        postsMap.set(slug, {
-          slug,
-          title: metadata.title,
-          excerpt: metadata.excerpt ?? '',
-          content: content ?? '',
-          publishedAt: metadata.publishedAt || metadata.date,
-          author: resolveAuthorName(metadata.author),
-          tags: parseTags(metadata.tags),
-          url: metadata.url ?? `${siteUrl}/blog/${slug}`,
-        });
-      }
-    }
+export function getPosts(customManifestPath = manifestPath) {
+  if (!existsSync(customManifestPath)) {
+    return [];
   }
 
-  // 2. Read JSON posts from src/data/blog-posts.json
-  const manifestPath = join(rootDir, 'src', 'data', 'blog-posts.json');
-  if (existsSync(manifestPath)) {
-    try {
-      const parsed = JSON.parse(readFileSync(manifestPath, 'utf8'));
-      if (Array.isArray(parsed)) {
-        for (const post of parsed) {
-          if (post?.slug && post?.title && !postsMap.has(post.slug)) {
-            postsMap.set(post.slug, {
-              slug: post.slug,
-              title: post.title,
-              excerpt: post.excerpt ?? '',
-              content: post.content ?? '',
-              publishedAt: post.publishedAt || post.date,
-              author: resolveAuthorName(post.author),
-              tags: parseTags(post.tags),
-              url: post.url ?? `${siteUrl}/blog/${post.slug}`,
-            });
-          }
-        }
-      }
-    } catch {
-      // ignore
-    }
+  const parsed = JSON.parse(readFileSync(customManifestPath, 'utf8'));
+  if (!Array.isArray(parsed)) {
+    return [];
   }
 
-  return Array.from(postsMap.values())
+  return parsed
+    .filter((post) => post && post.slug && post.title && post.draft !== true && !post.redirectTo)
+    .map((post) => ({
+      slug: post.slug,
+      title: post.title,
+      excerpt: post.excerpt ?? '',
+      content: post.excerpt ?? '',
+      publishedAt: post.date || post.publishedAt,
+      author: resolveAuthorName(post.author),
+      tags: parseTags(post.tags),
+      url: post.url ?? `${siteUrl}/blog/${post.slug}`,
+    }))
     .filter((post) => Boolean(post.publishedAt))
     .sort((left, right) => Date.parse(right.publishedAt) - Date.parse(left.publishedAt));
 }
