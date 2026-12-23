@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import Header from './components/Header';
@@ -7,48 +7,50 @@ import Features from './components/Features';
 import Layout from './components/Layout';
 import TrustStrip from './components/TrustStrip';
 import PartnerStrip from './components/PartnerStrip';
+import RouteBoundary from './components/RouteBoundary';
 import { ThemeProvider } from './context/ThemeContext';
 import { usePageSeo } from './utils/seo';
 import { changeLocale, type Locale } from './i18n';
 import { useScrollToHash } from './hooks/useScrollToHash';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 
 // Lazy load below-the-fold homepage components
-const StealthAnimation = lazy(() => import('./components/StealthAnimation'));
-const Architecture = lazy(() => import('./components/Architecture'));
-const ForDevelopers = lazy(() => import('./components/ForDevelopers'));
-const Chains = lazy(() => import('./components/Chains'));
-const StellarMetrics = lazy(() => import('./components/StellarMetrics'));
-const Compare = lazy(() => import('./components/Compare'));
-const Showcase = lazy(() => import('./components/Showcase'));
-const CaseStudiesStrip = lazy(() => import('./components/CaseStudiesStrip'));
-const EcosystemPartners = lazy(() => import('./components/EcosystemPartners'));
-const CtaStrip = lazy(() => import('./components/CtaStrip'));
-const Footer = lazy(() => import('./components/Footer'));
+const StealthAnimation = lazyWithRetry(() => import('./components/StealthAnimation'));
+const Architecture = lazyWithRetry(() => import('./components/Architecture'));
+const ForDevelopers = lazyWithRetry(() => import('./components/ForDevelopers'));
+const Chains = lazyWithRetry(() => import('./components/Chains'));
+const StellarMetrics = lazyWithRetry(() => import('./components/StellarMetrics'));
+const Compare = lazyWithRetry(() => import('./components/Compare'));
+const Showcase = lazyWithRetry(() => import('./components/Showcase'));
+const CaseStudiesStrip = lazyWithRetry(() => import('./components/CaseStudiesStrip'));
+const EcosystemPartners = lazyWithRetry(() => import('./components/EcosystemPartners'));
+const CtaStrip = lazyWithRetry(() => import('./components/CtaStrip'));
+const Footer = lazyWithRetry(() => import('./components/Footer'));
 
 // Lazy load pages
-const Faq = lazy(() => import('./pages/Faq'));
-const Privacy = lazy(() => import('./pages/Privacy'));
-const Terms = lazy(() => import('./pages/Terms'));
-const Press = lazy(() => import('./pages/Press'));
-const Newsletter = lazy(() => import('./pages/Newsletter'));
-const UseCases = lazy(() => import('./pages/UseCases'));
-const CostCalculatorPage = lazy(() => import('./pages/CostCalculatorPage'));
-const Stellar = lazy(() => import('./pages/Stellar'));
-const Roadmap = lazy(() => import('./pages/Roadmap'));
-const Grants = lazy(() => import('./pages/Grants'));
-const CaseStudies = lazy(() => import('./pages/CaseStudies'));
-const Careers = lazy(() => import('./pages/Careers'));
-const About = lazy(() => import('./pages/About'));
-const Governance = lazy(() => import('./pages/Governance'));
-const Vitals = lazy(() => import('./pages/Vitals'));
-const Security = lazy(() => import('./pages/Security'));
-const ThreatModel = lazy(() => import('./pages/ThreatModel'));
-const Status = lazy(() => import('./pages/Status'));
-const NotFound = lazy(() => import('./pages/NotFound'));
-const Contributors = lazy(() => import('./pages/Contributors'));
-const Blog = lazy(() => import('./pages/Blog'));
-const Ecosystem = lazy(() => import('./pages/Ecosystem'));
-const ChainsPage = lazy(() => import('./pages/Chains'));
+const Faq = lazyWithRetry(() => import('./pages/Faq'));
+const Privacy = lazyWithRetry(() => import('./pages/Privacy'));
+const Terms = lazyWithRetry(() => import('./pages/Terms'));
+const Press = lazyWithRetry(() => import('./pages/Press'));
+const Newsletter = lazyWithRetry(() => import('./pages/Newsletter'));
+const UseCases = lazyWithRetry(() => import('./pages/UseCases'));
+const CostCalculatorPage = lazyWithRetry(() => import('./pages/CostCalculatorPage'));
+const Stellar = lazyWithRetry(() => import('./pages/Stellar'));
+const Roadmap = lazyWithRetry(() => import('./pages/Roadmap'));
+const Grants = lazyWithRetry(() => import('./pages/Grants'));
+const CaseStudies = lazyWithRetry(() => import('./pages/CaseStudies'));
+const Careers = lazyWithRetry(() => import('./pages/Careers'));
+const About = lazyWithRetry(() => import('./pages/About'));
+const Governance = lazyWithRetry(() => import('./pages/Governance'));
+const Vitals = lazyWithRetry(() => import('./pages/Vitals'));
+const Security = lazyWithRetry(() => import('./pages/Security'));
+const ThreatModel = lazyWithRetry(() => import('./pages/ThreatModel'));
+const Status = lazyWithRetry(() => import('./pages/Status'));
+const NotFound = lazyWithRetry(() => import('./pages/NotFound'));
+const Contributors = lazyWithRetry(() => import('./pages/Contributors'));
+const Blog = lazyWithRetry(() => import('./pages/Blog'));
+const Ecosystem = lazyWithRetry(() => import('./pages/Ecosystem'));
+const ChainsPage = lazyWithRetry(() => import('./pages/Chains'));
 
 /**
  * Sets the active locale based on the URL prefix, then renders `children`.
@@ -79,6 +81,19 @@ function LocaleSync() {
   return null;
 }
 
+/**
+ * Boundary around all routes. It clears a caught error when the pathname
+ * changes, so one broken page does not stick after navigating away.
+ */
+function RoutesBoundary({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  return (
+    <RouteBoundary variant="page" resetKey={pathname}>
+      {children}
+    </RouteBoundary>
+  );
+}
+
 function Home() {
   const seo = usePageSeo('home');
   useScrollToHash();
@@ -104,23 +119,41 @@ function Home() {
         <Hero />
         <TrustStrip />
         <Features />
-        <Suspense fallback={null}>
+        <RouteBoundary variant="section">
           <StealthAnimation />
+        </RouteBoundary>
+        <RouteBoundary variant="section">
           <Architecture />
+        </RouteBoundary>
+        <RouteBoundary variant="section">
           <ForDevelopers />
+        </RouteBoundary>
+        <RouteBoundary variant="section">
           <Chains />
+        </RouteBoundary>
+        <RouteBoundary variant="section">
           <StellarMetrics />
+        </RouteBoundary>
+        <RouteBoundary variant="section">
           <Compare />
+        </RouteBoundary>
+        <RouteBoundary variant="section">
           <Showcase />
+        </RouteBoundary>
+        <RouteBoundary variant="section">
           <CaseStudiesStrip />
+        </RouteBoundary>
+        <RouteBoundary variant="section">
           <EcosystemPartners />
+        </RouteBoundary>
+        <RouteBoundary variant="section">
           <CtaStrip />
-        </Suspense>
+        </RouteBoundary>
         <PartnerStrip />
       </main>
-      <Suspense fallback={null}>
+      <RouteBoundary variant="footer">
         <Footer />
-      </Suspense>
+      </RouteBoundary>
     </div>
   );
 }
@@ -130,7 +163,7 @@ export default function App() {
     <ThemeProvider>
       <BrowserRouter>
         <LocaleSync />
-        <Suspense fallback={null}>
+        <RoutesBoundary>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/faq" element={<Faq />} />
@@ -370,7 +403,7 @@ export default function App() {
               </>
             ))}
           </Routes>
-        </Suspense>
+        </RoutesBoundary>
       </BrowserRouter>
     </ThemeProvider>
   );

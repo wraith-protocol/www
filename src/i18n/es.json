@@ -665,5 +665,16 @@
       "successShort": "Revisa tu bandeja",
       "errorShort": "Intenta de nuevo"
     }
+  },
+  "routeBoundary": {
+    "loading": "Cargando…",
+    "reloading": "Cargando la versión más reciente…",
+    "errorTitle": "No se pudo cargar este contenido.",
+    "errorBody": "Algo salió mal al cargar este contenido. Recargar la página suele solucionarlo.",
+    "offlineTitle": "No hay conexión.",
+    "offlineBody": "Este contenido necesita conexión. Cuando vuelva, recarga la página.",
+    "newVersionTitle": "Hay una versión nueva del sitio.",
+    "newVersionBody": "La página se actualizó mientras la tenías abierta. Recárgala para ver la versión más reciente.",
+    "reload": "Recargar la página"
   }
 }
