@@ -82,6 +82,7 @@
   "packageManager": "pnpm@10.28.2",
   "pnpm": {
     "overrides": {
+      "axios": ">=1.21.0",
       "ws": ">=8.23.0",
       "toml": ">=5.0.1"
     }
