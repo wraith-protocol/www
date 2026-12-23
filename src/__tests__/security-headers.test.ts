@@ -128,7 +128,7 @@ describe('Content-Security-Policy compatibility', () => {
 
   it('allows Plausible analytics script and event beacon endpoints', () => {
     expect(directives['script-src']).toEqual(
-      expect.arrayContaining(["'self'", "'unsafe-inline'", 'https://plausible.io']),
+      expect.arrayContaining(["'self'", 'https://plausible.io']),
     );
     expect(directives['connect-src']).toEqual(expect.arrayContaining(['https://plausible.io']));
   });
@@ -146,12 +146,13 @@ describe('Content-Security-Policy compatibility', () => {
     );
   });
 
-  it('stays compatible with inline critical CSS, bootstrap scripts, and generated JSON-LD blocks', () => {
+  it('stays compatible with inline critical CSS and hash-gated inline scripts', () => {
     expect(directives['style-src']).toEqual(expect.arrayContaining(["'self'", "'unsafe-inline'"]));
-    expect(directives['script-src']).toEqual(expect.arrayContaining(["'self'", "'unsafe-inline'"]));
-    // Ensure CSP does not contain a sha256-* or nonce-* token in script-src or
-    // style-src that would cause browsers to ignore 'unsafe-inline' for static HTML.
-    for (const token of [...(directives['script-src'] ?? []), ...(directives['style-src'] ?? [])]) {
+    expect(directives['script-src']).toEqual(expect.arrayContaining(["'self'"]));
+    expect(directives['script-src']).not.toContain("'unsafe-inline'");
+    expect(directives['script-src']?.some((t) => t.startsWith("'sha256-"))).toBe(true);
+    // Ensure style-src has no sha256 or nonce token; script-src carries approved hashes instead of unsafe-inline.
+    for (const token of [...(directives['style-src'] ?? [])]) {
       expect(token).not.toMatch(/^'(sha256|sha384|sha512|nonce)-/);
     }
   });

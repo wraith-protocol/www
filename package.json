@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsx scripts/validate-content.ts && node scripts/check-sdk-size.mjs && pnpm typecheck && vite build && node scripts/inline-css.js && node scripts/gen-blog-manifest.mjs && tsx scripts/og.ts && tsx scripts/sitemap.ts && node scripts/gen-rss.mjs && node scripts/check-chunk-budget.mjs",
+    "build": "tsx scripts/validate-content.ts && node scripts/check-sdk-size.mjs && pnpm typecheck && vite build && node scripts/inline-css.js && node scripts/gen-blog-manifest.mjs && tsx scripts/og.ts && tsx scripts/sitemap.ts && node scripts/gen-rss.mjs && node scripts/check-chunk-budget.mjs && node scripts/check-html-csp.mjs",
     "check:chunk-budget": "node scripts/check-chunk-budget.mjs",
     "generate:sdk-size": "node scripts/check-sdk-size.mjs --write",
     "og:generate": "tsx scripts/og.ts",
@@ -33,7 +33,8 @@
     "generate:og": "node scripts/generate-og.mjs",
     "validate:jsonld": "tsx scripts/validate-jsonld.mjs",
     "validate:content": "tsx scripts/validate-content.ts",
-    "prepare": "husky"
+    "prepare": "husky",
+    "check:html-csp": "node scripts/check-html-csp.mjs"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^13.3.0",

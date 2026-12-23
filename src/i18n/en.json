@@ -665,5 +665,16 @@
       "successShort": "Check your inbox",
       "errorShort": "Try again"
     }
+  },
+  "routeBoundary": {
+    "loading": "Loading…",
+    "reloading": "Loading the latest version…",
+    "errorTitle": "This content couldn’t load.",
+    "errorBody": "Something went wrong while loading this content. Reloading the page usually fixes it.",
+    "offlineTitle": "You’re offline.",
+    "offlineBody": "This content needs a connection. Reconnect, then reload the page.",
+    "newVersionTitle": "A new version of the site is available.",
+    "newVersionBody": "This page was updated while you had it open. Reload to get the latest version.",
+    "reload": "Reload page"
   }
 }

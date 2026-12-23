@@ -665,5 +665,16 @@
       "successShort": "Verifique sua caixa de entrada",
       "errorShort": "Tente novamente"
     }
+  },
+  "routeBoundary": {
+    "loading": "Carregando…",
+    "reloading": "Carregando a versão mais recente…",
+    "errorTitle": "Não foi possível carregar este conteúdo.",
+    "errorBody": "Algo deu errado ao carregar este conteúdo. Recarregar a página costuma resolver.",
+    "offlineTitle": "Você está sem conexão.",
+    "offlineBody": "Este conteúdo precisa de conexão. Quando ela voltar, recarregue a página.",
+    "newVersionTitle": "Há uma nova versão do site.",
+    "newVersionBody": "A página foi atualizada enquanto estava aberta. Recarregue para ver a versão mais recente.",
+    "reload": "Recarregar a página"
   }
 }
