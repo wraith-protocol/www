@@ -112,7 +112,7 @@ describe('vercel.json production routing topology', () => {
   it('defines the SPA catch-all rewrite at the top level', () => {
     expect(vercelConfig.rewrites).toEqual([
       {
-        source: '/((?!api/|press-kit/).*)',
+        source: '/((?!(?:api|assets|fonts|logos|og|press-kit|feed|\\.well-known)(?:/|$)).*)',
         destination: '/index.html',
       },
     ]);

@@ -167,7 +167,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|press-kit/).*)",
+      "source": "/((?!(?:api|assets|fonts|logos|og|press-kit|feed|\\.well-known)(?:/|$)).*)",
       "destination": "/index.html"
     }
   ]

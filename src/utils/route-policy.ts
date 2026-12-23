@@ -120,17 +120,56 @@ export function isKnownPageRoute(pathname: string): boolean {
   return false;
 }
 
+/**
+ * Directories that only ever hold static files or serverless functions.
+ *
+ * vercel.json excludes every one of these from the SPA rewrite, so a missing
+ * file inside them falls through to Vercel's filesystem 404 instead of the
+ * SPA shell. Keep the two lists in sync; the routing tests enforce it.
+ */
+export const STATIC_ASSET_NAMESPACES = [
+  'api',
+  'assets',
+  'fonts',
+  'logos',
+  'og',
+  'press-kit',
+  'feed',
+  '.well-known',
+] as const;
+
+/**
+ * Files served from the root of the build output (`public/` plus generated
+ * files). The routing tests check this list against `public/`.
+ */
+export const ROOT_STATIC_FILES: ReadonlySet<string> = new Set([
+  '/android-chrome-192x192.png',
+  '/android-chrome-512x512.png',
+  '/apple-touch-icon.png',
+  '/architecture.svg',
+  '/favicon-16x16.png',
+  '/favicon-32x32.png',
+  '/favicon.ico',
+  '/feed.xml',
+  '/index.html',
+  '/logo.png',
+  '/og-image.png',
+  '/press-kit.zip',
+  '/robots.txt',
+  '/site.webmanifest',
+  '/sitemap.xml',
+]);
+
+/**
+ * Checks whether the middleware should hand a path to Vercel's filesystem
+ * routing untouched. Only real asset namespaces and known root files qualify;
+ * any other dotted path (e.g. `/missing.js`) is treated as an unknown page so
+ * it gets a 404 rather than the SPA shell from the catch-all rewrite.
+ */
 export function isStaticAssetPath(pathname: string): boolean {
-  return (
-    pathname === '/api' ||
-    pathname.startsWith('/api/') ||
-    pathname === '/press-kit' ||
-    pathname.startsWith('/press-kit/') ||
-    pathname === '/press-kit.zip' ||
-    pathname.startsWith('/assets/') ||
-    pathname.startsWith('/fonts/') ||
-    pathname.startsWith('/logos/') ||
-    pathname.startsWith('/og/') ||
-    /\.[^/]+$/.test(pathname)
+  if (ROOT_STATIC_FILES.has(pathname)) return true;
+
+  return STATIC_ASSET_NAMESPACES.some(
+    (namespace) => pathname === `/${namespace}` || pathname.startsWith(`/${namespace}/`),
   );
 }

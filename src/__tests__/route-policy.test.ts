@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isKnownPageRoute, isStaticAssetPath } from '../utils/route-policy';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  ROOT_STATIC_FILES,
+  STATIC_ASSET_NAMESPACES,
+  isKnownPageRoute,
+  isStaticAssetPath,
+} from '../utils/route-policy';
 
 describe('route policy', () => {
   it('accepts static and localized application pages', () => {
@@ -57,5 +64,35 @@ describe('route policy', () => {
       expect(isStaticAssetPath(route), route).toBe(true);
     }
     expect(isStaticAssetPath('/blog/wave-7-kickoff')).toBe(false);
+  });
+
+  it('does not treat arbitrary dotted paths as static assets', () => {
+    for (const route of [
+      '/missing.js',
+      '/missing.css',
+      '/wp-login.php',
+      '/blog/wave-7-kickoff.html',
+      '/es/missing.png',
+      '/assetsx/app.js',
+    ]) {
+      expect(isStaticAssetPath(route), route).toBe(false);
+    }
+  });
+});
+
+describe('static asset inventory', () => {
+  const publicDir = join(process.cwd(), 'public');
+  const entries = readdirSync(publicDir, { withFileTypes: true });
+
+  it('lists every root-level public file as a static file', () => {
+    for (const entry of entries.filter((e) => e.isFile())) {
+      expect(ROOT_STATIC_FILES.has(`/${entry.name}`), `/${entry.name}`).toBe(true);
+    }
+  });
+
+  it('covers every public directory with an asset namespace', () => {
+    for (const entry of entries.filter((e) => e.isDirectory())) {
+      expect(STATIC_ASSET_NAMESPACES as readonly string[], entry.name).toContain(entry.name);
+    }
   });
 });
