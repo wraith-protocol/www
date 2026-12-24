@@ -454,12 +454,26 @@ describe('serverless failure responses', () => {
     });
   });
 
-  it('still serves the built site', async () => {
-    for (const path of ['/', '/stellar']) {
+  it('serves known pages and returns 404 for unknown pages and asset misses', async () => {
+    for (const path of [
+      '/',
+      '/stellar',
+      '/es/stellar',
+      '/blog/wave-7-kickoff',
+      '/case-studies/payroll-processor',
+    ]) {
       const response = await get(`${preview.baseUrl}${path}`);
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toContain('text/html');
     }
+
+    for (const path of ['/spa-client-route', '/blog/unknown-post', '/assets/missing.js']) {
+      const response = await get(`${preview.baseUrl}${path}`);
+      expect(response.status).toBe(404);
+    }
+
+    const notFound = await get(`${preview.baseUrl}/spa-client-route`);
+    expect(await notFound.text()).toContain('This address is too stealth for us');
   });
 });
 
@@ -485,8 +499,8 @@ describe('production security headers across pages, feeds, assets, and API route
     }
   });
 
-  it('serves HTML pages and SPA fallback routes with PAGE_SECURITY_HEADERS and JSON-LD intact', async () => {
-    for (const route of ['/', '/stellar', '/blog/wave-7-kickoff', '/spa-client-route']) {
+  it('serves known HTML pages with PAGE_SECURITY_HEADERS and JSON-LD intact', async () => {
+    for (const route of ['/', '/stellar', '/blog/wave-7-kickoff', '/es/stellar']) {
       const response = await get(`${targetBaseUrl}${route}`);
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toContain('text/html');
@@ -498,6 +512,16 @@ describe('production security headers across pages, feeds, assets, and API route
       const html = await response.text();
       expect(html).toContain('<script type="application/ld+json">');
     }
+  });
+
+  it('returns 404 for unknown pages and missing assets', async () => {
+    for (const route of ['/spa-client-route', '/blog/unknown-post', '/assets/missing.js']) {
+      const response = await get(`${targetBaseUrl}${route}`);
+      expect(response.status).toBe(404);
+    }
+
+    const notFound = await get(`${targetBaseUrl}/spa-client-route`);
+    expect(await notFound.text()).toContain('This address is too stealth for us');
   });
 
   it('serves RSS feeds and XML sitemaps with feed-appropriate headers', async () => {

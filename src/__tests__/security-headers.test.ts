@@ -108,6 +108,17 @@ describe('vercel.json production security headers', () => {
   });
 });
 
+describe('vercel.json production routing topology', () => {
+  it('defines the SPA catch-all rewrite at the top level', () => {
+    expect(vercelConfig.rewrites).toEqual([
+      {
+        source: '/((?!(?:api|assets|fonts|logos|og|press-kit|feed|\\.well-known)(?:/|$)).*)',
+        destination: '/index.html',
+      },
+    ]);
+  });
+});
+
 describe('Content-Security-Policy compatibility', () => {
   const directives = parseCsp(PAGE_CONTENT_SECURITY_POLICY);
 

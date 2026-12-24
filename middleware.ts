@@ -8,6 +8,9 @@ import {
 } from './src/utils/og-metadata';
 import { ARCHIVE_ROBOTS_NOINDEX, isArchivePath } from './src/utils/blog-archives';
 import { PAGE_SECURITY_HEADERS } from './src/utils/security-headers';
+import { isKnownPageRoute, isStaticAssetPath } from './src/utils/route-policy';
+import { NOT_FOUND_HTML } from './src/utils/not-found';
+import { next } from '@vercel/functions';
 
 export const config = {
   matcher: ['/:path*'],
@@ -41,7 +44,29 @@ export default async function middleware(request: Request) {
   const url = new URL(request.url);
   const userAgent = request.headers.get('user-agent')?.toLowerCase() || '';
 
+  if (isStaticAssetPath(url.pathname)) {
+    return next();
+  }
+
   const isBot = BOT_USER_AGENTS.some((bot) => userAgent.includes(bot));
+
+  if (!isKnownPageRoute(url.pathname)) {
+    if (isBot) {
+      const { pathname: cleanPath } = stripLocalePrefix(url.pathname);
+      if (isArchivePath(cleanPath)) {
+        const headers = new Headers(PAGE_SECURITY_HEADERS);
+        headers.set('content-type', 'text/plain; charset=UTF-8');
+        headers.set('x-robots-tag', ARCHIVE_ROBOTS_NOINDEX);
+        headers.set('cache-control', 'public, max-age=0, s-maxage=300');
+        return new Response('Not Found', { status: 404, headers });
+      }
+    }
+
+    const headers = new Headers(PAGE_SECURITY_HEADERS);
+    headers.set('content-type', 'text/html; charset=utf-8');
+    headers.set('cache-control', 'no-store');
+    return new Response(NOT_FOUND_HTML, { status: 404, headers });
+  }
 
   if (!isBot) {
     return;
