@@ -16,6 +16,7 @@ import { readFileSync, readdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { isIsoDate } from '../src/utils/date.ts';
+import { ISSUE_URL, PULL_URL, WAVE_LABEL } from './wave-participation.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -293,6 +294,102 @@ function validateContributors(file: string): void {
     requireUrl(ctx, entry, 'profile');
     requireNumber(ctx, entry, 'prCount');
     requireArray(ctx, entry, 'waves');
+  });
+}
+
+// ── contributors-wave-source.json ──────────────────────────────────────────
+// Checks the record shape offline. Whether each issue and PR really belongs to
+// the record's GitHub ID and Wave needs GitHub's data: `pnpm check:contributors`.
+
+function validateContributorsWaveSource(file: string): void {
+  const raw = loadJson(file);
+  if (!isArray(raw)) {
+    failures.push({ file: relPath(file), record: '<root>', message: 'must be an array' });
+    return;
+  }
+
+  const seenIds = new Map<number, number>();
+  const seenLogins = new Map<string, number>();
+
+  (raw as unknown[]).forEach((entry, i) => {
+    if (!isObject(entry)) {
+      failures.push({ file: relPath(file), record: `[${i}]`, message: 'must be an object' });
+      return;
+    }
+
+    const ctx: Ctx = {
+      file: relPath(file),
+      record: `contributors-wave-source[${i}] githubLogin="${entry['githubLogin']}"`,
+    };
+    requireNonEmpty(ctx, entry, 'githubLogin');
+    requireNumber(ctx, entry, 'githubId');
+    requireArray(ctx, entry, 'participation');
+    if ('waves' in entry) {
+      fail(ctx, 'field "waves" is not allowed; list each Wave under "participation" with evidence');
+    }
+
+    const githubId = entry['githubId'];
+    if (isNumber(githubId) && (!Number.isInteger(githubId) || githubId <= 0)) {
+      fail(ctx, 'field "githubId" must be a positive integer');
+    }
+    if (isNumber(githubId) && seenIds.has(githubId)) {
+      fail(ctx, `duplicate githubId ${githubId}`);
+    } else if (isNumber(githubId)) {
+      seenIds.set(githubId, i);
+    }
+
+    const githubLogin = entry['githubLogin'];
+    if (isString(githubLogin)) {
+      const normalizedLogin = githubLogin.toLowerCase();
+      if (seenLogins.has(normalizedLogin)) {
+        fail(ctx, `duplicate githubLogin "${githubLogin}"`);
+      } else {
+        seenLogins.set(normalizedLogin, i);
+      }
+    }
+
+    const participation = entry['participation'];
+    if (!isArray(participation)) return;
+
+    if (participation.length === 0) {
+      fail(ctx, 'field "participation" must list at least one evidenced Wave');
+    }
+
+    const seenWaves = new Set<string>();
+    participation.forEach((item, p) => {
+      const field = `participation[${p}]`;
+      if (!isObject(item)) {
+        fail(ctx, `field "${field}" must be an object`);
+        return;
+      }
+
+      const wave = item['wave'];
+      const waveNumber = isString(wave) ? WAVE_LABEL.exec(wave)?.[1] : undefined;
+      if (waveNumber === undefined) {
+        fail(ctx, `field "${field}.wave" must look like "Wave 9"`);
+      } else if (seenWaves.has(wave as string)) {
+        fail(ctx, `duplicate Wave "${wave}"`);
+      } else {
+        seenWaves.add(wave as string);
+      }
+
+      const evidence = item['evidence'];
+      if (!isArray(evidence) || evidence.length === 0) {
+        fail(ctx, `field "${field}.evidence" must list at least one issue and pull request`);
+        return;
+      }
+      evidence.forEach((ref, e) => {
+        const at = `${field}.evidence[${e}]`;
+        const issue = isObject(ref) ? ref['issue'] : undefined;
+        const pull = isObject(ref) ? ref['pullRequest'] : undefined;
+        if (!isString(issue) || !ISSUE_URL.test(issue)) {
+          fail(ctx, `field "${at}.issue" must be a github.com/wraith-protocol/www issue URL`);
+        }
+        if (!isString(pull) || !PULL_URL.test(pull)) {
+          fail(ctx, `field "${at}.pullRequest" must be a github.com/wraith-protocol/www PR URL`);
+        }
+      });
+    });
   });
 }
 
@@ -1124,6 +1221,7 @@ const SCHEMA_MAP: Record<string, (f: string) => void> = {
   'blog-manifest.json': validateBlogManifest,
   'authors-optout.json': validateAuthorsOptout,
   'contributors-optout.json': validateContributorsOptout,
+  'contributors-wave-source.json': validateContributorsWaveSource,
   'team.json': validateTeam,
   'threat-model.json': validateThreatModel,
 };
