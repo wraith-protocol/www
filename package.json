@@ -38,6 +38,7 @@
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^13.3.0",
+    "@vercel/functions": "^4.0.6",
     "@wraith-protocol/sdk": "^1.4.5",
     "i18next": "^26.2.0",
     "react": "^19.2.5",
@@ -81,6 +82,7 @@
   "packageManager": "pnpm@10.28.2",
   "pnpm": {
     "overrides": {
+      "axios": ">=1.21.0",
       "ws": ">=8.23.0",
       "toml": ">=5.0.1"
     }

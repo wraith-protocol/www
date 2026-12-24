@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { trackOutbound } from '../utils/track';
 import Footer from '../components/Footer';
+import { NOT_FOUND_DESCRIPTION, NOT_FOUND_TITLE } from '../utils/not-found';
 
 type Suggestion = {
   label: string;
@@ -68,11 +69,10 @@ export default function NotFound() {
         <div className="flex flex-col gap-6 border-b border-outline-variant pb-12">
           <span className={sectionLabelStyles}>Error 404</span>
           <h1 className="font-heading text-[34px] font-bold tracking-[-1.2px] text-on-surface sm:text-[48px]">
-            This address is too stealth for us
+            {NOT_FOUND_TITLE}
           </h1>
           <p className="max-w-[560px] font-body text-[15px] leading-[1.7] text-on-surface-variant">
-            The page you were looking for left no trace. It may have moved, or the link that brought
-            you here was never real. Try one of the routes below.
+            {NOT_FOUND_DESCRIPTION} Try one of the routes below.
           </p>
         </div>
 
