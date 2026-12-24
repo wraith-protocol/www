@@ -1,4 +1,5 @@
 import { getDeployment } from '@wraith-protocol/sdk/chains/stellar';
+import { RequestError, requestJson, type RequestErrorKind } from './requestClient';
 
 /**
  * Stellar Soroban RPC metrics for the announcer contract.
@@ -33,8 +34,6 @@ export const STELLAR_RPC_TIMEOUT_MS = 8_000;
 export const STELLAR_RPC_MAX_ATTEMPTS = 3;
 /** Maximum number of range queries in flight at once. */
 export const STELLAR_METRICS_MAX_CONCURRENCY = 2;
-
-const RETRY_BASE_DELAY_MS = 300;
 
 type CacheEntry = {
   data: StellarMetrics;
@@ -111,10 +110,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function isAbortError(value: unknown): boolean {
-  return isRecord(value) && value.name === 'AbortError';
-}
-
 function toStellarRpcError(cause: unknown): StellarRpcError {
   if (cause instanceof StellarRpcError) return cause;
   return new StellarRpcError('network', 'Unexpected Soroban RPC failure', { cause });
@@ -129,14 +124,6 @@ function expectNumber(value: unknown, field: string): number {
 
 function isRetentionError(message: string): boolean {
   return /startLedger|retention|ledger range|oldest ledger|out of range/i.test(message);
-}
-
-/** Transient failures worth retrying; everything else fails fast. */
-function isRetryable(error: StellarRpcError): boolean {
-  if (error.kind === 'network' || error.kind === 'rate-limit' || error.kind === 'timeout') {
-    return true;
-  }
-  return error.kind === 'http' && typeof error.status === 'number' && error.status >= 500;
 }
 
 type JsonRpcPayload = {
@@ -175,32 +162,38 @@ function parseJsonRpcPayload(payload: unknown, method: string): unknown {
   return envelope.result;
 }
 
-/** A single RPC round-trip with a hard timeout and external-abort forwarding. */
-async function rpcRequestOnce(
+function mapRequestErrorKind(kind: RequestErrorKind): StellarRpcErrorKind {
+  switch (kind) {
+    case 'aborted':
+      return 'aborted';
+    case 'timeout':
+      return 'timeout';
+    case 'rate-limit':
+      return 'rate-limit';
+    case 'http':
+      return 'http';
+    case 'malformed':
+      return 'malformed';
+    case 'offline':
+    case 'network':
+      return 'network';
+  }
+}
+
+/**
+ * An RPC round-trip through the shared request client: timeout, abort
+ * forwarding, in-flight deduplication, rate-limit handling, and the retry
+ * budget are all owned by that client.
+ */
+async function rpcRequest(
   method: string,
-  params: unknown,
+  params?: unknown,
   signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
-  const controller = new AbortController();
-  let timedOut = false;
-
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, STELLAR_RPC_TIMEOUT_MS);
-
-  const forwardAbort = () => controller.abort();
-
-  if (signal?.aborted) {
-    clearTimeout(timer);
-    throw new StellarRpcError('aborted', `Soroban RPC request cancelled (${method})`);
-  }
-
-  signal?.addEventListener('abort', forwardAbort, { once: true });
-
-  let response: Response;
   try {
-    response = await fetch(rpcUrl, {
+    return await requestJson<Record<string, unknown>>({
+      url: rpcUrl,
+      key: `stellar-rpc:${method}:${JSON.stringify(params ?? null)}`,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -209,99 +202,23 @@ async function rpcRequestOnce(
         method,
         ...(params === undefined ? {} : { params }),
       }),
-      signal: controller.signal,
+      signal,
+      timeoutMs: STELLAR_RPC_TIMEOUT_MS,
+      maxAttempts: STELLAR_RPC_MAX_ATTEMPTS,
+      parse: (payload) => parseJsonRpcPayload(payload, method) as Record<string, unknown>,
     });
   } catch (cause) {
-    if (signal?.aborted) {
-      throw new StellarRpcError('aborted', `Soroban RPC request cancelled (${method})`, { cause });
-    }
-    if (timedOut || isAbortError(cause)) {
+    if (cause instanceof RequestError) {
+      // A JSON-RPC error envelope keeps its rpc/retention/malformed meaning.
+      if (cause.cause instanceof StellarRpcError) throw cause.cause;
       throw new StellarRpcError(
-        'timeout',
-        `Soroban RPC request timed out after ${STELLAR_RPC_TIMEOUT_MS}ms (${method})`,
-        { cause },
+        mapRequestErrorKind(cause.kind),
+        `Soroban RPC request failed (${method})`,
+        { cause, status: cause.status },
       );
     }
-    throw new StellarRpcError('network', `Could not reach the Soroban RPC (${method})`, { cause });
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', forwardAbort);
+    throw toStellarRpcError(cause);
   }
-
-  if (response.status === 429) {
-    throw new StellarRpcError('rate-limit', `Soroban RPC rate-limited the request (${method})`, {
-      status: 429,
-    });
-  }
-
-  if (!response.ok) {
-    throw new StellarRpcError(
-      'http',
-      `Soroban RPC responded with HTTP ${response.status} (${method})`,
-      { status: response.status },
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (cause) {
-    throw new StellarRpcError('malformed', `Soroban RPC returned invalid JSON (${method})`, {
-      cause,
-    });
-  }
-
-  return parseJsonRpcPayload(payload, method) as Record<string, unknown>;
-}
-
-/** Waits between retries, but bails immediately if the caller aborts. */
-function waitBeforeRetry(attempt: number, signal?: AbortSignal): Promise<void> {
-  const delayMs = RETRY_BASE_DELAY_MS * 2 ** (attempt - 1);
-
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new StellarRpcError('aborted', 'Soroban RPC request cancelled before retry'));
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, delayMs);
-
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new StellarRpcError('aborted', 'Soroban RPC request cancelled before retry'));
-    };
-
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-/** An RPC round-trip with bounded retries and exponential backoff. */
-async function rpcRequest(
-  method: string,
-  params?: unknown,
-  signal?: AbortSignal,
-): Promise<Record<string, unknown>> {
-  let lastError: StellarRpcError | undefined;
-
-  for (let attempt = 1; attempt <= STELLAR_RPC_MAX_ATTEMPTS; attempt += 1) {
-    try {
-      return await rpcRequestOnce(method, params, signal);
-    } catch (cause) {
-      const error = toStellarRpcError(cause);
-
-      if (!isRetryable(error) || attempt === STELLAR_RPC_MAX_ATTEMPTS) {
-        throw error;
-      }
-
-      lastError = error;
-      await waitBeforeRetry(attempt, signal);
-    }
-  }
-
-  throw lastError ?? new StellarRpcError('network', `Could not reach the Soroban RPC (${method})`);
 }
 
 /** Caps how many tasks run concurrently. */
