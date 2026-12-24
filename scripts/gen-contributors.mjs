@@ -1,13 +1,20 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  EVIDENCE_REPO,
+  deriveWaveParticipation,
+  indexGithubItems,
+  verifiedWaves,
+  verifyWaveSource,
+} from './wave-participation.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OPTOUT_FILE = path.join(__dirname, '../src/data/contributors-optout.json');
 const WAVE_SOURCE_FILE = path.join(__dirname, '../src/data/contributors-wave-source.json');
 const OUTPUT_FILE = path.join(__dirname, '../src/data/contributors.json');
-const CONTRIBUTORS_API_URL =
-  'https://api.github.com/repos/wraith-protocol/www/contributors?per_page=100';
+const CONTRIBUTORS_API_URL = `https://api.github.com/repos/${EVIDENCE_REPO}/contributors?per_page=100`;
+const ISSUES_API_URL = `https://api.github.com/repos/${EVIDENCE_REPO}/issues?state=all&per_page=100`;
 
 function normalizeUsername(username) {
   return username.toLowerCase();
@@ -26,14 +33,14 @@ function getNextPageUrl(linkHeader) {
   return null;
 }
 
-export async function fetchAllContributors(fetchImpl = fetch) {
-  const contributors = [];
+async function fetchAllPages(startUrl, label, fetchImpl) {
+  const items = [];
   const seenUrls = new Set();
-  let url = CONTRIBUTORS_API_URL;
+  let url = startUrl;
 
   while (url) {
     if (seenUrls.has(url)) {
-      throw new Error(`GitHub contributors pagination repeated URL: ${url}`);
+      throw new Error(`GitHub ${label} pagination repeated URL: ${url}`);
     }
     seenUrls.add(url);
 
@@ -52,38 +59,23 @@ export async function fetchAllContributors(fetchImpl = fetch) {
 
     const page = await res.json();
     if (!Array.isArray(page)) {
-      throw new Error('GitHub contributors API returned a non-array response');
+      throw new Error(`GitHub ${label} API returned a non-array response`);
     }
 
-    contributors.push(...page);
+    items.push(...page);
     url = getNextPageUrl(res.headers.get('link'));
   }
 
-  return contributors;
+  return items;
 }
 
-export const WAVE_EVIDENCE_URL =
-  /^https:\/\/github\.com\/wraith-protocol\/[A-Za-z0-9._-]+\/(?:pull|issues)\/[1-9]\d*$/;
-export const WAVE_LABEL = /^Wave (0|[1-9]\d*)$/;
+export function fetchAllContributors(fetchImpl = fetch) {
+  return fetchAllPages(CONTRIBUTORS_API_URL, 'contributors', fetchImpl);
+}
 
-/**
- * Returns the Wave labels a source record can prove. A Wave counts only when
- * it lists at least one GitHub PR or issue in the wraith-protocol org; a Wave
- * without evidence gets no badge.
- */
-export function verifiedWaves(record) {
-  const waves = [];
-
-  for (const entry of record.participation ?? []) {
-    const evidence = (entry.evidence ?? []).filter(
-      (ref) => typeof ref?.url === 'string' && WAVE_EVIDENCE_URL.test(ref.url),
-    );
-    if (WAVE_LABEL.test(entry.wave) && evidence.length > 0 && !waves.includes(entry.wave)) {
-      waves.push(entry.wave);
-    }
-  }
-
-  return waves;
+/** Issues and pull requests of the evidence repository, as one listing. */
+export function fetchAllIssuesAndPulls(fetchImpl = fetch) {
+  return fetchAllPages(ISSUES_API_URL, 'issues', fetchImpl);
 }
 
 function indexWaveSource(waveSource) {
@@ -102,7 +94,12 @@ function indexWaveSource(waveSource) {
   return byGithubId;
 }
 
-export function buildContributorLeaderboard(contributors, waveSource, optOutList) {
+/**
+ * Joins contributors to the Wave source by GitHub ID. A Wave appears only when
+ * `githubIndex` (GitHub's issue and pull request records) proves it for that
+ * same ID; see wave-participation.mjs for the rules.
+ */
+export function buildContributorLeaderboard(contributors, waveSource, optOutList, githubIndex) {
   const waveSourceByGithubId = indexWaveSource(waveSource);
   const optOutSet = new Set(optOutList.map(normalizeUsername));
 
@@ -121,7 +118,7 @@ export function buildContributorLeaderboard(contributors, waveSource, optOutList
         avatar: contributor.avatar_url,
         profile: contributor.html_url,
         prCount: contributor.contributions,
-        waves: sourceRecord ? verifiedWaves(sourceRecord) : [],
+        waves: sourceRecord ? verifiedWaves(sourceRecord, githubIndex) : [],
       };
     })
     .sort(
@@ -131,32 +128,64 @@ export function buildContributorLeaderboard(contributors, waveSource, optOutList
     );
 }
 
-async function run() {
-  try {
-    const [optOutData, waveSourceData] = await Promise.all([
-      fs.readFile(OPTOUT_FILE, 'utf-8'),
-      fs.readFile(WAVE_SOURCE_FILE, 'utf-8'),
-    ]);
-    const optOutList = JSON.parse(optOutData);
-    const waveSource = JSON.parse(waveSourceData);
+async function readJson(file) {
+  return JSON.parse(await fs.readFile(file, 'utf-8'));
+}
 
-    console.log('Fetching contributors from GitHub API...');
-    const contributors = await fetchAllContributors();
-    const leaderboard = buildContributorLeaderboard(contributors, waveSource, optOutList);
+async function check() {
+  const waveSource = await readJson(WAVE_SOURCE_FILE);
+  const githubIndex = indexGithubItems(await fetchAllIssuesAndPulls());
 
-    await fs.writeFile(OUTPUT_FILE, JSON.stringify(leaderboard, null, 2), 'utf-8');
-    console.log(
-      `Successfully generated contributors.json with ${leaderboard.length} contributors.`,
+  const problems = verifyWaveSource(waveSource, githubIndex);
+  const derived = JSON.stringify(deriveWaveParticipation(githubIndex));
+  const stale = derived !== JSON.stringify(waveSource);
+
+  for (const problem of problems) console.error(`✖ ${problem}`);
+  if (stale) {
+    console.error(
+      '✖ contributors-wave-source.json differs from GitHub; run pnpm generate:contributors',
     );
-  } catch (error) {
-    console.error('Error generating contributors:', error);
-    process.exitCode = 1;
   }
+  if (problems.length > 0 || stale) {
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`✔ Every Wave in contributors-wave-source.json is backed by ${EVIDENCE_REPO}.`);
+}
+
+async function generate() {
+  const optOutList = await readJson(OPTOUT_FILE);
+
+  console.log('Fetching contributors, issues and pull requests from GitHub API...');
+  const [contributors, items] = await Promise.all([
+    fetchAllContributors(),
+    fetchAllIssuesAndPulls(),
+  ]);
+  const githubIndex = indexGithubItems(items);
+  const waveSource = deriveWaveParticipation(githubIndex);
+  const leaderboard = buildContributorLeaderboard(
+    contributors,
+    waveSource,
+    optOutList,
+    githubIndex,
+  );
+
+  await fs.writeFile(WAVE_SOURCE_FILE, `${JSON.stringify(waveSource, null, 2)}\n`, 'utf-8');
+  await fs.writeFile(OUTPUT_FILE, `${JSON.stringify(leaderboard, null, 2)}\n`, 'utf-8');
+  console.log(
+    `Successfully generated contributors.json with ${leaderboard.length} contributors ` +
+      `and Wave evidence for ${waveSource.length} GitHub accounts.`,
+  );
 }
 
 const isDirectRun =
   process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 
 if (isDirectRun) {
-  await run();
+  try {
+    await (process.argv.includes('--check') ? check() : generate());
+  } catch (error) {
+    console.error('Error generating contributors:', error);
+    process.exitCode = 1;
+  }
 }

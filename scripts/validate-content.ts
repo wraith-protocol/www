@@ -16,7 +16,7 @@ import { readFileSync, readdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { isIsoDate } from '../src/utils/date.ts';
-import { WAVE_EVIDENCE_URL, WAVE_LABEL } from './gen-contributors.mjs';
+import { ISSUE_URL, PULL_URL, WAVE_LABEL } from './wave-participation.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -298,6 +298,8 @@ function validateContributors(file: string): void {
 }
 
 // ── contributors-wave-source.json ──────────────────────────────────────────
+// Checks the record shape offline. Whether each issue and PR really belongs to
+// the record's GitHub ID and Wave needs GitHub's data: `pnpm check:contributors`.
 
 function validateContributorsWaveSource(file: string): void {
   const raw = loadJson(file);
@@ -364,9 +366,7 @@ function validateContributorsWaveSource(file: string): void {
       const wave = item['wave'];
       const waveNumber = isString(wave) ? WAVE_LABEL.exec(wave)?.[1] : undefined;
       if (waveNumber === undefined) {
-        fail(ctx, `field "${field}.wave" must look like "Wave 1"`);
-      } else if (!knownWaveIds.has(`wave-${waveNumber}`)) {
-        fail(ctx, `field "${field}.wave" "${wave}" is not a Wave listed in wave.json`);
+        fail(ctx, `field "${field}.wave" must look like "Wave 9"`);
       } else if (seenWaves.has(wave as string)) {
         fail(ctx, `duplicate Wave "${wave}"`);
       } else {
@@ -375,34 +375,23 @@ function validateContributorsWaveSource(file: string): void {
 
       const evidence = item['evidence'];
       if (!isArray(evidence) || evidence.length === 0) {
-        fail(ctx, `field "${field}.evidence" must list at least one PR or issue`);
+        fail(ctx, `field "${field}.evidence" must list at least one issue and pull request`);
         return;
       }
       evidence.forEach((ref, e) => {
-        const url = isObject(ref) ? ref['url'] : undefined;
-        if (!isString(url) || !WAVE_EVIDENCE_URL.test(url)) {
-          fail(
-            ctx,
-            `field "${field}.evidence[${e}].url" must be a github.com/wraith-protocol PR or issue URL`,
-          );
+        const at = `${field}.evidence[${e}]`;
+        const issue = isObject(ref) ? ref['issue'] : undefined;
+        const pull = isObject(ref) ? ref['pullRequest'] : undefined;
+        if (!isString(issue) || !ISSUE_URL.test(issue)) {
+          fail(ctx, `field "${at}.issue" must be a github.com/wraith-protocol/www issue URL`);
+        }
+        if (!isString(pull) || !PULL_URL.test(pull)) {
+          fail(ctx, `field "${at}.pullRequest" must be a github.com/wraith-protocol/www PR URL`);
         }
       });
     });
   });
 }
-
-/** Wave ids (`wave-1`, …) declared in wave.json, used to reject unknown Waves. */
-function loadKnownWaveIds(): Set<string> {
-  const data = loadJson(join(dataDir, 'wave.json')) as {
-    currentWave?: { id?: string };
-    pastWaves?: Array<{ id?: string }>;
-  };
-  return new Set(
-    [data.currentWave?.id, ...(data.pastWaves ?? []).map((w) => w.id)].filter(isString),
-  );
-}
-
-const knownWaveIds = loadKnownWaveIds();
 
 // ── faq.json ───────────────────────────────────────────────────────────────
 
