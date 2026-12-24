@@ -64,64 +64,64 @@ describe('middleware: bot detection', () => {
     expect(response).toBeUndefined();
   });
 
-  it('bypasses non-bot requests on all routes', async () => {
+  it('returns 404 for unknown non-bot routes', async () => {
     const { response } = await makeRequest(
       '/blog/my-post',
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
       '<html lang="en"><head></head></html>',
     );
-    expect(response).toBeUndefined();
+    expect(response?.status).toBe(404);
   });
 });
 
 describe('middleware: non-indexable routes', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('bypasses bot requests for non-indexable routes', async () => {
+  it('returns 404 for bot requests to non-indexable routes', async () => {
     const { response } = await makeRequest(
       '/admin',
       'TwitterBot/1.0',
       '<html lang="en"><head></head></html>',
     );
-    expect(response).toBeUndefined();
+    expect(response?.status).toBe(404);
   });
 
-  it('bypasses bot requests for unknown routes', async () => {
+  it('returns 404 for bot requests to unknown routes', async () => {
     const { response } = await makeRequest(
       '/nonexistent',
       'TwitterBot/1.0',
       '<html lang="en"><head></head></html>',
     );
-    expect(response).toBeUndefined();
+    expect(response?.status).toBe(404);
   });
 
-  it('bypasses bot requests for /settings', async () => {
+  it('returns 404 for bot requests to /settings', async () => {
     const { response } = await makeRequest(
       '/settings',
       'TwitterBot/1.0',
       '<html lang="en"><head></head></html>',
     );
-    expect(response).toBeUndefined();
+    expect(response?.status).toBe(404);
   });
 
-  it('bypasses bot requests for unknown blog slugs', async () => {
+  it('returns 404 for bot requests to unknown blog slugs', async () => {
     for (const path of ['/blog/nonexistent-post', '/es/blog/nonexistent-post']) {
       const { response } = await makeRequest(
         path,
         'TwitterBot/1.0',
         '<html lang="en"><head></head></html>',
       );
-      expect(response, `${path} must not be rewritten`).toBeUndefined();
+      expect(response?.status, `${path} must return 404`).toBe(404);
     }
   });
 
-  it('bypasses bot requests for unknown case study slugs', async () => {
+  it('returns 404 for bot requests to unknown case study slugs', async () => {
     const { response } = await makeRequest(
       '/case-studies/nonexistent',
       'TwitterBot/1.0',
       '<html lang="en"><head></head></html>',
     );
-    expect(response).toBeUndefined();
+    expect(response?.status).toBe(404);
   });
 
   it('serves archive cards, not post metadata, for known tag and author routes', async () => {
@@ -182,15 +182,15 @@ describe('middleware: newly covered routes', () => {
 
   it('injects localized metadata and localized images', async () => {
     const { response } = await makeRequest(
-      '/es/chains',
+      '/es/stellar',
       'TwitterBot/1.0',
       '<html lang="en"><head><title>X</title></head></html>',
     );
     const html = await response!.text();
 
-    expect(html).toContain('og/es-chains.png');
+    expect(html).toContain('og/es-stellar.png');
     expect(html).toContain('og:locale" content="es_ES');
-    expect(html).toContain('https://usewraith.xyz/es/chains');
+    expect(html).toContain('https://usewraith.xyz/es/stellar');
   });
 });
 

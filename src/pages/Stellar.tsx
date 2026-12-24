@@ -1,18 +1,19 @@
-import { lazy, Suspense } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { useInView } from '../hooks/useInView';
 import { track } from '../utils/track';
 import { usePageSeo } from '../utils/seo';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+import RouteBoundary from '../components/RouteBoundary';
 
 // ─── Lazy sub-components ─────────────────────────────────────────────────────
 // These are loaded after the primary content (hero + steps) has painted.
 // StellarDeploymentTable pulls in @wraith-protocol/sdk/chains/stellar at
 // runtime; StellarCodePreview and EcosystemPartners are large JSX chunks.
 
-const StellarDeploymentTable = lazy(() => import('../components/StellarDeploymentTable'));
-const StellarCodePreview = lazy(() => import('../components/StellarCodePreview'));
-const EcosystemPartners = lazy(() => import('../components/EcosystemPartners'));
+const StellarDeploymentTable = lazyWithRetry(() => import('../components/StellarDeploymentTable'));
+const StellarCodePreview = lazyWithRetry(() => import('../components/StellarCodePreview'));
+const EcosystemPartners = lazyWithRetry(() => import('../components/EcosystemPartners'));
 
 // ─── How it works steps ───────────────────────────────────────────────────────
 
@@ -254,7 +255,7 @@ export default function Stellar() {
       </section>
 
       {/* ── Deployment table, code preview, CTAs, partners — loaded lazily ── */}
-      <Suspense fallback={null}>
+      <RouteBoundary variant="section">
         <StellarDeploymentTable />
         <StellarCodePreview />
 
@@ -333,7 +334,7 @@ export default function Stellar() {
 
         {/* ── Ecosystem partners ────────────────────────────────────────────── */}
         <EcosystemPartners />
-      </Suspense>
+      </RouteBoundary>
     </>
   );
 }
