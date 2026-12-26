@@ -185,6 +185,8 @@ jobs:
       - name: Type-check serverless functions
         run: pnpm typecheck:api
       - run: pnpm build
+        env:
+          VITE_STATUS_API_URL: https://status.usewraith.xyz/status
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
