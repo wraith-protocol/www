@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
@@ -18,9 +17,8 @@ if (!isPathOutsideRepoOrInApprovedBaselineDir(configuredOutputDir)) {
   );
 }
 
-const serverCommand = existsSync('./dist/index.html')
-  ? 'pnpm preview -- --port 4173'
-  : 'pnpm build && pnpm preview -- --port 4173';
+const serverCommand =
+  'VITE_STATUS_API_URL=https://status.usewraith.xyz/status pnpm build && git checkout -- public/sitemap.xml && pnpm preview -- --port 4173';
 
 export default defineConfig({
   testDir: './tests/visual',
