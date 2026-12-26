@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
@@ -17,8 +18,17 @@ if (!isPathOutsideRepoOrInApprovedBaselineDir(configuredOutputDir)) {
   );
 }
 
-const serverCommand =
-  'VITE_STATUS_API_URL=https://status.usewraith.xyz/status pnpm build && git checkout -- public/sitemap.xml && pnpm preview -- --port 4173';
+// Reuse an existing build (CI builds with the status fixture URL) so the
+// suite never rewrites tracked files. The local fallback build backs up
+// public/sitemap.xml first and restores that exact copy afterwards, so an
+// unstaged sitemap edit survives starting Playwright.
+const hasBuiltOutput = existsSync(resolve('dist/index.html'));
+const serverCommand = hasBuiltOutput
+  ? 'pnpm preview -- --port 4173'
+  : 'sitemap_backup=$(mktemp) && cp public/sitemap.xml "$sitemap_backup" && ' +
+    'VITE_STATUS_API_URL=https://status.usewraith.xyz/status pnpm build; ' +
+    'build_status=$?; cp "$sitemap_backup" public/sitemap.xml; rm -f "$sitemap_backup"; ' +
+    'test "$build_status" -eq 0 && pnpm preview -- --port 4173';
 
 export default defineConfig({
   testDir: './tests/visual',
