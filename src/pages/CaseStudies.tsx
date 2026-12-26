@@ -76,9 +76,7 @@ function CaseStudyDetail({ study }: { study: CaseStudy }) {
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbs) }}
       />
       <Helmet>
-        <title>
-          {study.org} - {study.useCase} – Wraith Protocol
-        </title>
+        <title>{`${study.org} - ${study.useCase} – Wraith Protocol`}</title>
         <meta name="description" content={study.summary} />
         <link rel="canonical" href={studyUrl} />
         {alternates.map((alt) => (
