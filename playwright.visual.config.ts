@@ -18,7 +18,7 @@ if (!isPathOutsideRepoOrInApprovedBaselineDir(configuredOutputDir)) {
 }
 
 const serverCommand =
-  'VITE_STATUS_API_URL=https://status.usewraith.xyz/status pnpm build && pnpm preview -- --port 4173';
+  'VITE_STATUS_API_URL=https://status.usewraith.xyz/status pnpm build && git checkout -- public/sitemap.xml && pnpm preview -- --port 4173';
 
 export default defineConfig({
   testDir: './tests/visual',
