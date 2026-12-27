@@ -376,6 +376,12 @@ async function refreshStatusPoll(): Promise<void> {
 }
 
 function handleStatusResume(): void {
+  if (statusTimer !== undefined) {
+    clearInterval(statusTimer);
+    statusTimer = setInterval(() => {
+      void refreshStatusPoll();
+    }, STATUS_POLL_MS);
+  }
   void refreshStatusPoll();
 }
 
