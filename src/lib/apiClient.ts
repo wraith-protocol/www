@@ -344,7 +344,6 @@ export const apiClient = {
   },
 };
 
-
 export type StatusPollResult =
   | { data: StatusResponse; error: null }
   | { data: null; error: unknown };
