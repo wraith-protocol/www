@@ -235,6 +235,10 @@ export type ApiRequestOptions = {
   timeoutMs?: number;
   /** Bypass the 30s cache (still dedupes in-flight requests). */
   force?: boolean;
+  /** Internal polling guard: stop scheduling retries when it returns false. */
+  shouldRetry?: () => boolean;
+  /** Internal polling signal that interrupts retry backoff only. */
+  retrySignal?: AbortSignal;
 };
 
 /** One subscriber aborting rejects only its own wait, never the shared request. */
@@ -291,8 +295,14 @@ async function getJson<T>(
         // Retry idempotent GETs only on retryable failures (network,
         // timeout, 429, 5xx); never retry other 4xx, parse, or aborted.
         if (!error.retryable || attempt === MAX_ATTEMPTS) throw error;
+        if (options.shouldRetry && !options.shouldRetry()) throw error;
         const backoff = RETRY_BASE_DELAY_MS * 2 ** (attempt - 1);
-        await wait(backoff + Math.random() * backoff * 0.25);
+        try {
+          await wait(backoff + Math.random() * backoff * 0.25, options.retrySignal);
+        } catch {
+          throw error;
+        }
+        if (options.shouldRetry && !options.shouldRetry()) throw error;
       }
     }
     throw lastError ?? new ApiError('network', 'Request failed');
@@ -355,6 +365,7 @@ const statusListeners = new Set<StatusListener>();
 let statusTimer: ReturnType<typeof setInterval> | undefined;
 let lastStatusResult: StatusPollResult | undefined;
 let statusRefreshInFlight = false;
+let statusPollController: AbortController | undefined;
 
 function canPollStatus(): boolean {
   if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
@@ -365,17 +376,40 @@ function canPollStatus(): boolean {
 async function refreshStatusPoll(): Promise<void> {
   if (statusRefreshInFlight || !canPollStatus()) return;
   statusRefreshInFlight = true;
+  const controller = new AbortController();
+  statusPollController = controller;
   try {
-    lastStatusResult = { data: await apiClient.getStatus({ force: true }), error: null };
+    const data = await apiClient.getStatus({
+      force: true,
+      shouldRetry: () => statusListeners.size > 0 && canPollStatus(),
+      retrySignal: controller.signal,
+    });
+    if (controller.signal.aborted) return;
+    lastStatusResult = { data, error: null };
   } catch (error) {
+    if (controller.signal.aborted) return;
     lastStatusResult = { data: null, error };
   } finally {
     statusRefreshInFlight = false;
+    if (statusPollController === controller) statusPollController = undefined;
   }
   for (const listener of statusListeners) listener(lastStatusResult);
 }
 
+function handleStatusPause(): void {
+  statusPollController?.abort();
+}
+
+function handleVisibilityChange(): void {
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+    handleStatusPause();
+    return;
+  }
+  handleStatusResume();
+}
+
 function handleStatusResume(): void {
+  if (!canPollStatus()) return;
   if (statusTimer !== undefined) {
     clearInterval(statusTimer);
     statusTimer = setInterval(() => {
@@ -390,11 +424,13 @@ function stopStatusPolling(): void {
   statusTimer = undefined;
   lastStatusResult = undefined;
   if (typeof document !== 'undefined') {
-    document.removeEventListener('visibilitychange', handleStatusResume);
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
   }
   if (typeof window !== 'undefined') {
     window.removeEventListener('online', handleStatusResume);
+    window.removeEventListener('offline', handleStatusPause);
   }
+  handleStatusPause();
 }
 
 /**
@@ -408,10 +444,11 @@ export function subscribeToStatus(listener: StatusListener): () => void {
   if (first) {
     statusTimer = setInterval(() => void refreshStatusPoll(), STATUS_POLL_MS);
     if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', handleStatusResume);
+      document.addEventListener('visibilitychange', handleVisibilityChange);
     }
     if (typeof window !== 'undefined') {
       window.addEventListener('online', handleStatusResume);
+      window.addEventListener('offline', handleStatusPause);
     }
     void refreshStatusPoll();
   }

@@ -259,6 +259,41 @@ describe('apiClient', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it.each(['unsubscribe', 'hidden', 'offline'] as const)(
+    'stops poll retries on %s during backoff',
+    async (action) => {
+      vi.useFakeTimers();
+      const fetchMock = vi.fn().mockResolvedValue(jsonResponse({}, 503));
+      vi.stubGlobal('fetch', fetchMock);
+      let visibility = 'visible';
+      let online = true;
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => visibility,
+      });
+      Object.defineProperty(navigator, 'onLine', {
+        configurable: true,
+        get: () => online,
+      });
+      const unsubscribe = subscribeToStatus(vi.fn());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      if (action === 'unsubscribe') unsubscribe();
+      if (action === 'hidden') {
+        visibility = 'hidden';
+        document.dispatchEvent(new Event('visibilitychange'));
+      }
+      if (action === 'offline') {
+        online = false;
+        window.dispatchEvent(new Event('offline'));
+      }
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      if (action !== 'unsubscribe') unsubscribe();
+    },
+  );
+
   it('ApiError retryable flags distinguish failure kinds', () => {
     expect(new ApiError('network', 'x').retryable).toBe(true);
     expect(new ApiError('http', 'x', { status: 429 }).retryable).toBe(true);
