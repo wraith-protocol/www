@@ -90,8 +90,8 @@ function validateStatus(payload: unknown): StatusResponse {
   if (!isRecord(payload) || !Array.isArray(payload.components)) {
     throw new ApiError('parse', 'Status response has no components');
   }
-  const components = payload.components as ComponentStatus[];
-  for (const c of components) {
+  const components: ComponentStatus[] = [];
+  for (const c of payload.components) {
     if (
       !isRecord(c) ||
       typeof c.id !== 'string' ||
@@ -104,6 +104,14 @@ function validateStatus(payload: unknown): StatusResponse {
     ) {
       throw new ApiError('parse', 'Status component has incomplete fields');
     }
+    // Cache only allowed fields; extra provider fields never reach consumers.
+    components.push({
+      id: c.id,
+      name: c.name,
+      status: c.status,
+      uptime90Days: [...c.uptime90Days],
+      latencyMs: c.latencyMs,
+    });
   }
   if (!components.some((c) => /stellar/i.test(c.name))) {
     throw new ApiError('parse', 'Status response is missing Stellar');
@@ -111,7 +119,7 @@ function validateStatus(payload: unknown): StatusResponse {
   return { components };
 }
 
-function summarizeStatus({ components }: StatusResponse): StatusSummary {
+export function summarizeStatus({ components }: StatusResponse): StatusSummary {
   if (components.some((c) => c.status === 'outage')) {
     return { label: 'Service outage', tone: 'red' };
   }
@@ -122,10 +130,20 @@ function summarizeStatus({ components }: StatusResponse): StatusSummary {
 }
 
 function validateUptime(payload: unknown): UptimeResponse {
-  if (!isRecord(payload) || payload.uptimePercent === undefined || payload.uptimePercent === null) {
+  if (!isRecord(payload)) {
     throw new ApiError('parse', 'Uptime response has no uptimePercent');
   }
-  return { uptimePercent: String(payload.uptimePercent) };
+  const value = payload.uptimePercent;
+  const numeric =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : Number.NaN;
+  if (!Number.isFinite(numeric)) {
+    throw new ApiError('parse', 'Uptime response has malformed uptimePercent');
+  }
+  return { uptimePercent: String(numeric) };
 }
 
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
@@ -325,3 +343,75 @@ export const apiClient = {
     );
   },
 };
+
+
+export type StatusPollResult =
+  | { data: StatusResponse; error: null }
+  | { data: null; error: unknown };
+
+type StatusListener = (result: StatusPollResult) => void;
+
+const STATUS_POLL_MS = 60_000;
+const statusListeners = new Set<StatusListener>();
+let statusTimer: ReturnType<typeof setInterval> | undefined;
+let lastStatusResult: StatusPollResult | undefined;
+let statusRefreshInFlight = false;
+
+function canPollStatus(): boolean {
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+  return true;
+}
+
+async function refreshStatusPoll(): Promise<void> {
+  if (statusRefreshInFlight || !canPollStatus()) return;
+  statusRefreshInFlight = true;
+  try {
+    lastStatusResult = { data: await apiClient.getStatus({ force: true }), error: null };
+  } catch (error) {
+    lastStatusResult = { data: null, error };
+  } finally {
+    statusRefreshInFlight = false;
+  }
+  for (const listener of statusListeners) listener(lastStatusResult);
+}
+
+function handleStatusResume(): void {
+  void refreshStatusPoll();
+}
+
+function stopStatusPolling(): void {
+  if (statusTimer !== undefined) clearInterval(statusTimer);
+  statusTimer = undefined;
+  lastStatusResult = undefined;
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', handleStatusResume);
+  }
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('online', handleStatusResume);
+  }
+}
+
+/**
+ * One shared 60s status schedule for every consumer. Pauses while hidden
+ * or offline, refreshes once on resume, and stops when unused.
+ */
+export function subscribeToStatus(listener: StatusListener): () => void {
+  const first = statusListeners.size === 0;
+  statusListeners.add(listener);
+  if (lastStatusResult) listener(lastStatusResult);
+  if (first) {
+    statusTimer = setInterval(() => void refreshStatusPoll(), STATUS_POLL_MS);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleStatusResume);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', handleStatusResume);
+    }
+    void refreshStatusPoll();
+  }
+  return () => {
+    statusListeners.delete(listener);
+    if (statusListeners.size === 0) stopStatusPolling();
+  };
+}

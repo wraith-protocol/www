@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { apiClient } from '../lib/apiClient';
+import { subscribeToStatus, summarizeStatus } from '../lib/apiClient';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { trackOutbound } from '../utils/track';
@@ -150,35 +150,13 @@ export default function Footer() {
     tone: 'neutral',
   });
 
-  useEffect(() => {
-    let isMounted = true;
-    const controller = new AbortController();
-
-    const refreshStatus = async () => {
-      try {
-        const summary = await apiClient.getStatusSummary({
-          signal: controller.signal,
-          force: true,
-        });
-        if (isMounted) setStatus(summary);
-      } catch {
-        if (isMounted) {
-          setStatus({ label: 'Status unavailable', tone: 'neutral' });
-        }
-      }
-    };
-
-    void refreshStatus();
-    const intervalId = window.setInterval(() => {
-      void refreshStatus();
-    }, 60000);
-
-    return () => {
-      isMounted = false;
-      controller.abort();
-      window.clearInterval(intervalId);
-    };
-  }, []);
+  useEffect(
+    () =>
+      subscribeToStatus(({ data }) => {
+        setStatus(data ? summarizeStatus(data) : { label: 'Status unavailable', tone: 'neutral' });
+      }),
+    [],
+  );
 
   const _toneClasses: Record<StatusTone, string> = {
     green: 'border border-[#22c55e]/30 bg-[#22c55e]/15 text-[#22c55e]',

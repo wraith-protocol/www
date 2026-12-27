@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, apiClient, invalidateApiCache } from '../apiClient';
+import { ApiError, apiClient, invalidateApiCache, subscribeToStatus } from '../apiClient';
 
 const statusPayload = {
   components: [
@@ -195,6 +195,63 @@ describe('apiClient', () => {
       apiClient.postJson('https://rpc.example', { jsonrpc: '2.0', method: 'getHealth' }, (b) => b),
     ).resolves.toEqual({ result: { ok: true } });
     expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('POST');
+  });
+
+  it('strips extra provider fields from initial and cached status', async () => {
+    const payload = {
+      components: [{ ...statusPayload.components[0], sentinel: 'secret' }],
+      sentinel: 'secret',
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(payload)));
+    const first = await apiClient.getStatus();
+    const cached = await apiClient.getStatus();
+    expect(first).toEqual(statusPayload);
+    expect(cached).toEqual(statusPayload);
+    expect(JSON.stringify(cached)).not.toContain('sentinel');
+  });
+
+  it('rejects malformed uptime values', async () => {
+    for (const uptimePercent of [true, { value: 99 }, [99], 'abc', '']) {
+      invalidateApiCache();
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ uptimePercent })));
+      await expect(apiClient.getUptime()).rejects.toMatchObject({ kind: 'parse' });
+    }
+  });
+
+  it('shared polling refreshes once on resume for staggered subscribers', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(statusPayload));
+    vi.stubGlobal('fetch', fetchMock);
+    let visibility = 'visible';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+    const first = vi.fn();
+    const second = vi.fn();
+    const unsubFirst = subscribeToStatus(first);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    const unsubSecond = subscribeToStatus(second);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+
+    visibility = 'hidden';
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    visibility = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    unsubFirst();
+    unsubSecond();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('ApiError retryable flags distinguish failure kinds', () => {

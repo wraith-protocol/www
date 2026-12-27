@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import incidentsData from '../data/incidents.json';
-import { apiClient } from '../lib/apiClient';
+import { apiClient, subscribeToStatus } from '../lib/apiClient';
 
 export type { ComponentStatus } from '../lib/apiClient';
 import type { ComponentStatus } from '../lib/apiClient';
@@ -52,28 +52,32 @@ export function useStatus() {
     }
   }, []);
 
-  useEffect(() => {
-    fetchStatus();
-
-    // Auto-refresh every 60s, pause when tab is hidden
-    const interval = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        fetchStatus();
-      }
-    }, 60000);
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        fetchStatus();
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [fetchStatus]);
+  useEffect(
+    () =>
+      subscribeToStatus(({ data: status, error: pollError }) => {
+        if (status) {
+          const apiComponents = status.components;
+          setData({
+            overall: apiComponents.some((c) => c.status === 'outage')
+              ? 'outage'
+              : apiComponents.some((c) => c.status === 'degraded')
+                ? 'degraded'
+                : 'operational',
+            components: apiComponents,
+            incidents: incidentsData.incidents as Incident[],
+            lastUpdated: new Date().toISOString(),
+          });
+          setError(null);
+          setLastUpdated(new Date().toISOString());
+        } else {
+          setData(null);
+          setError(pollError instanceof Error ? pollError.message : 'Failed to fetch status data');
+          setLastUpdated(null);
+        }
+        setLoading(false);
+      }),
+    [],
+  );
 
   return { data, loading, error, refetch: fetchStatus, lastUpdated };
 }
