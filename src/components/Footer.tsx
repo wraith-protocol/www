@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { subscribeToStatus, summarizeStatus } from '../lib/apiClient';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { trackOutbound } from '../utils/track';
@@ -23,18 +24,6 @@ const acknowledgments = [
 // The status host is not provisioned yet, so the on-site status page is the default.
 const statusPageUrl = import.meta.env.VITE_STATUS_PAGE_URL || '/status';
 const statusPageIsExternal = /^https?:\/\//.test(statusPageUrl);
-const statusApiUrl = import.meta.env.VITE_STATUS_API_URL || '';
-
-function normalizeStatus(payload: unknown): StatusState {
-  if (payload && typeof payload === 'object') {
-    const p = payload as { label?: string; tone?: string };
-    const label = typeof p.label === 'string' ? p.label : 'Status unavailable';
-    const tone: StatusTone =
-      p.tone === 'green' || p.tone === 'yellow' || p.tone === 'red' ? p.tone : 'neutral';
-    return { label, tone };
-  }
-  return { label: 'Status unavailable', tone: 'neutral' };
-}
 
 // ─── Newsletter widget ────────────────────────────────────────────────────────
 
@@ -161,46 +150,13 @@ export default function Footer() {
     tone: 'neutral',
   });
 
-  useEffect(() => {
-    if (!statusApiUrl) {
-      // No status API configured — show a stable default rather than polling.
-      setStatus({ label: 'All systems normal', tone: 'green' });
-      return;
-    }
-    let isMounted = true;
-
-    const refreshStatus = async () => {
-      try {
-        const response = await fetch(statusApiUrl, {
-          headers: { Accept: 'application/json' },
-        });
-
-        if (!response.ok) {
-          throw new Error('Status endpoint unavailable');
-        }
-
-        const payload = await response.json();
-
-        if (isMounted) {
-          setStatus(normalizeStatus(payload));
-        }
-      } catch {
-        if (isMounted) {
-          setStatus({ label: 'Status unavailable', tone: 'neutral' });
-        }
-      }
-    };
-
-    void refreshStatus();
-    const intervalId = window.setInterval(() => {
-      void refreshStatus();
-    }, 60000);
-
-    return () => {
-      isMounted = false;
-      window.clearInterval(intervalId);
-    };
-  }, []);
+  useEffect(
+    () =>
+      subscribeToStatus(({ data }) => {
+        setStatus(data ? summarizeStatus(data) : { label: 'Status unavailable', tone: 'neutral' });
+      }),
+    [],
+  );
 
   const _toneClasses: Record<StatusTone, string> = {
     green: 'border border-[#22c55e]/30 bg-[#22c55e]/15 text-[#22c55e]',

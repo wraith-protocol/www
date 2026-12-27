@@ -5,15 +5,22 @@ import Footer from '../components/Footer';
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe('Footer status badge', () => {
   it('renders a live status badge that links to the status page', async () => {
+    vi.stubEnv('VITE_STATUS_API_URL', 'https://example.test/status');
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
         ok: true,
-        json: async () => ({ status: 'UP', message: 'All systems operational' }),
+        json: async () => ({
+          components: [
+            { id: '1', name: 'Stellar', status: 'operational', uptime90Days: [1], latencyMs: 10 },
+          ],
+        }),
       }),
     );
 

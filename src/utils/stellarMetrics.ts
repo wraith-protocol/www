@@ -1,5 +1,7 @@
 import { getDeployment } from '@wraith-protocol/sdk/chains/stellar';
 
+import { ApiError, apiClient } from '../lib/apiClient';
+
 /**
  * Stellar Soroban RPC metrics for the announcer contract.
  *
@@ -111,10 +113,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function isAbortError(value: unknown): boolean {
-  return isRecord(value) && value.name === 'AbortError';
-}
-
 function toStellarRpcError(cause: unknown): StellarRpcError {
   if (cause instanceof StellarRpcError) return cause;
   return new StellarRpcError('network', 'Unexpected Soroban RPC failure', { cause });
@@ -175,82 +173,64 @@ function parseJsonRpcPayload(payload: unknown, method: string): unknown {
   return envelope.result;
 }
 
-/** A single RPC round-trip with a hard timeout and external-abort forwarding. */
+/** A single RPC round-trip via the shared client (bounded headers + body). */
 async function rpcRequestOnce(
   method: string,
   params: unknown,
   signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
-  const controller = new AbortController();
-  let timedOut = false;
-
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, STELLAR_RPC_TIMEOUT_MS);
-
-  const forwardAbort = () => controller.abort();
-
-  if (signal?.aborted) {
-    clearTimeout(timer);
-    throw new StellarRpcError('aborted', `Soroban RPC request cancelled (${method})`);
-  }
-
-  signal?.addEventListener('abort', forwardAbort, { once: true });
-
-  let response: Response;
+  let payload: unknown;
   try {
-    response = await fetch(rpcUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    payload = await apiClient.postJson(
+      rpcUrl,
+      {
         jsonrpc: '2.0',
         id: (requestId += 1),
         method,
         ...(params === undefined ? {} : { params }),
-      }),
-      signal: controller.signal,
-    });
+      },
+      (body) => body,
+      { signal, timeoutMs: STELLAR_RPC_TIMEOUT_MS },
+    );
   } catch (cause) {
-    if (signal?.aborted) {
-      throw new StellarRpcError('aborted', `Soroban RPC request cancelled (${method})`, { cause });
-    }
-    if (timedOut || isAbortError(cause)) {
-      throw new StellarRpcError(
-        'timeout',
-        `Soroban RPC request timed out after ${STELLAR_RPC_TIMEOUT_MS}ms (${method})`,
-        { cause },
-      );
+    if (cause instanceof ApiError) {
+      if (cause.kind === 'aborted') {
+        throw new StellarRpcError('aborted', `Soroban RPC request cancelled (${method})`, {
+          cause,
+        });
+      }
+      if (cause.kind === 'timeout') {
+        throw new StellarRpcError(
+          'timeout',
+          `Soroban RPC request timed out after ${STELLAR_RPC_TIMEOUT_MS}ms (${method})`,
+          { cause },
+        );
+      }
+      if (cause.kind === 'http' && cause.status === 429) {
+        throw new StellarRpcError(
+          'rate-limit',
+          `Soroban RPC rate-limited the request (${method})`,
+          {
+            status: 429,
+            cause,
+          },
+        );
+      }
+      if (cause.kind === 'http') {
+        throw new StellarRpcError(
+          'http',
+          `Soroban RPC responded with HTTP ${cause.status} (${method})`,
+          { status: cause.status, cause },
+        );
+      }
+      if (cause.kind === 'parse') {
+        throw new StellarRpcError('malformed', `Soroban RPC returned invalid JSON (${method})`, {
+          cause,
+        });
+      }
     }
     throw new StellarRpcError('network', `Could not reach the Soroban RPC (${method})`, { cause });
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', forwardAbort);
   }
-
-  if (response.status === 429) {
-    throw new StellarRpcError('rate-limit', `Soroban RPC rate-limited the request (${method})`, {
-      status: 429,
-    });
-  }
-
-  if (!response.ok) {
-    throw new StellarRpcError(
-      'http',
-      `Soroban RPC responded with HTTP ${response.status} (${method})`,
-      { status: response.status },
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (cause) {
-    throw new StellarRpcError('malformed', `Soroban RPC returned invalid JSON (${method})`, {
-      cause,
-    });
-  }
-
   return parseJsonRpcPayload(payload, method) as Record<string, unknown>;
 }
 

@@ -1,15 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import incidentsData from '../data/incidents.json';
+import { apiClient, subscribeToStatus } from '../lib/apiClient';
 
-const statusApiUrl = import.meta.env.VITE_STATUS_API_URL || '';
-
-export type ComponentStatus = {
-  id: string;
-  name: string;
-  status: 'operational' | 'degraded' | 'outage';
-  uptime90Days: number[]; // 90 days array of percentages or status codes (1 = up, 0.5 = degraded, 0 = down)
-  latencyMs: number;
-};
+export type { ComponentStatus } from '../lib/apiClient';
+import type { ComponentStatus } from '../lib/apiClient';
 
 export type Incident = {
   id: string;
@@ -35,28 +29,8 @@ export function useStatus() {
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
 
   const fetchStatus = useCallback(async () => {
-    if (!statusApiUrl) {
-      setData(null);
-      setError('Status endpoint unavailable');
-      setLoading(false);
-      setLastUpdated(null);
-      return;
-    }
-
     try {
-      const headers: HeadersInit = {
-        Accept: 'application/json',
-      };
-      // Status polling sends no telemetry and never includes cookies.
-      const res = await fetch(statusApiUrl, { headers, credentials: 'omit' });
-      if (!res.ok) throw new Error(`Status endpoint returned ${res.status}`);
-      const json = await res.json();
-      if (!Array.isArray(json.components)) throw new Error('Status response has no components');
-      const apiComponents = json.components as ComponentStatus[];
-      if (!apiComponents.some((component) => /stellar/i.test(component.name))) {
-        throw new Error('Status response is missing Stellar');
-      }
-
+      const { components: apiComponents } = await apiClient.getStatus({ force: true });
       setData({
         overall: apiComponents.some((c) => c.status === 'outage')
           ? 'outage'
@@ -78,28 +52,32 @@ export function useStatus() {
     }
   }, []);
 
-  useEffect(() => {
-    fetchStatus();
-
-    // Auto-refresh every 60s, pause when tab is hidden
-    const interval = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        fetchStatus();
-      }
-    }, 60000);
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        fetchStatus();
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [fetchStatus]);
+  useEffect(
+    () =>
+      subscribeToStatus(({ data: status, error: pollError }) => {
+        if (status) {
+          const apiComponents = status.components;
+          setData({
+            overall: apiComponents.some((c) => c.status === 'outage')
+              ? 'outage'
+              : apiComponents.some((c) => c.status === 'degraded')
+                ? 'degraded'
+                : 'operational',
+            components: apiComponents,
+            incidents: incidentsData.incidents as Incident[],
+            lastUpdated: new Date().toISOString(),
+          });
+          setError(null);
+          setLastUpdated(new Date().toISOString());
+        } else {
+          setData(null);
+          setError(pollError instanceof Error ? pollError.message : 'Failed to fetch status data');
+          setLastUpdated(null);
+        }
+        setLoading(false);
+      }),
+    [],
+  );
 
   return { data, loading, error, refetch: fetchStatus, lastUpdated };
 }

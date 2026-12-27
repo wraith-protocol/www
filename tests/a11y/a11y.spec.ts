@@ -18,6 +18,7 @@ for (const { path, name } of pages) {
   test(`has zero critical/serious axe violations on ${name}`, async ({ page }) => {
     await page.goto(path);
     await page.waitForLoadState('domcontentloaded');
+    await expect(page).toHaveTitle(/.+/);
 
     const results = await new AxeBuilder({ page }).analyze();
     const critical = results.violations.filter(
