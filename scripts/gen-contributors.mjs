@@ -11,6 +11,7 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OPTOUT_FILE = path.join(__dirname, '../src/data/contributors-optout.json');
+const OPTOUT_IDS_FILE = path.join(__dirname, '../src/data/contributors-optout-ids.json');
 const WAVE_SOURCE_FILE = path.join(__dirname, '../src/data/contributors-wave-source.json');
 const OUTPUT_FILE = path.join(__dirname, '../src/data/contributors.json');
 const CONTRIBUTORS_API_URL = `https://api.github.com/repos/${EVIDENCE_REPO}/contributors?per_page=100`;
@@ -95,20 +96,67 @@ function indexWaveSource(waveSource) {
 }
 
 /**
- * Joins contributors to the Wave source by GitHub ID. A Wave appears only when
- * `githubIndex` (GitHub's issue and pull request records) proves it for that
- * same ID; see wave-participation.mjs for the rules.
+ * Pins each opted-out login to the GitHub ID behind it, so the opt-out
+ * survives a rename: GitHub IDs never change, logins do.
+ *
+ * `identities` are the `{ id, login }` pairs seen in this run. An opt-out
+ * login that matches one of them records that ID; IDs pinned in earlier runs
+ * are kept, with every login seen for them. A pin lasts only while at least
+ * one of its logins is still on the opt-out list, so removing the login from
+ * contributors-optout.json opts the person back in.
  */
-export function buildContributorLeaderboard(contributors, waveSource, optOutList, githubIndex) {
-  const waveSourceByGithubId = indexWaveSource(waveSource);
+export function pinOptOuts(optOutList, previousPins, identities) {
   const optOutSet = new Set(optOutList.map(normalizeUsername));
+  const loginsById = new Map();
+
+  for (const pin of previousPins) {
+    loginsById.set(pin.githubId, new Set(pin.logins.map(normalizeUsername)));
+  }
+  for (const { id, login } of identities) {
+    if (!Number.isInteger(id) || !login) continue;
+    const known = loginsById.get(id);
+    if (known) known.add(normalizeUsername(login));
+    else if (optOutSet.has(normalizeUsername(login))) {
+      loginsById.set(id, new Set([normalizeUsername(login)]));
+    }
+  }
+
+  return [...loginsById]
+    .filter(([, logins]) => [...logins].some((login) => optOutSet.has(login)))
+    .map(([githubId, logins]) => ({ githubId, logins: [...logins].sort() }))
+    .sort((a, b) => a.githubId - b.githubId);
+}
+
+/** Whether a GitHub account is opted out, by its pinned ID or its current login. */
+function optOutMatcher(optOutList, pins) {
+  const optOutSet = new Set(optOutList.map(normalizeUsername));
+  const pinnedIds = new Set(pins.map((pin) => pin.githubId));
+  return (id, login) =>
+    pinnedIds.has(id) || Boolean(login && optOutSet.has(normalizeUsername(login)));
+}
+
+/**
+ * Joins contributors to the Wave source by GitHub ID and drops opted-out
+ * accounts. A Wave appears only when `githubIndex` (GitHub's issue and pull
+ * request records) proves it for that same ID; see wave-participation.mjs.
+ */
+export function buildContributorLeaderboard(
+  contributors,
+  waveSource,
+  optOutList,
+  githubIndex,
+  optOutPins = [],
+) {
+  const waveSourceByGithubId = indexWaveSource(waveSource);
+  const isOptedOut = optOutMatcher(optOutList, optOutPins);
 
   return contributors
     .filter((contributor) => {
       const sourceRecord = waveSourceByGithubId.get(contributor.id);
-      const usernames = [contributor.login, sourceRecord?.githubLogin];
-
-      return !usernames.some((username) => username && optOutSet.has(normalizeUsername(username)));
+      return !(
+        isOptedOut(contributor.id, contributor.login) ||
+        isOptedOut(contributor.id, sourceRecord?.githubLogin)
+      );
     })
     .map((contributor) => {
       const sourceRecord = waveSourceByGithubId.get(contributor.id);
@@ -128,22 +176,71 @@ export function buildContributorLeaderboard(contributors, waveSource, optOutList
     );
 }
 
-async function readJson(file) {
-  return JSON.parse(await fs.readFile(file, 'utf-8'));
+/**
+ * One regeneration from GitHub's current responses. `previousPins` is the
+ * committed contributors-optout-ids.json; the returned `optOutPins` replace it.
+ *
+ * @param {{
+ *   contributors: any[];
+ *   items: any[];
+ *   optOutList: string[];
+ *   previousPins?: Array<{ githubId: number; logins: string[] }>;
+ * }} input
+ */
+export function regenerate({ contributors, items, optOutList, previousPins = [] }) {
+  const githubIndex = indexGithubItems(items);
+  const derived = deriveWaveParticipation(githubIndex);
+  const optOutPins = pinOptOuts(optOutList, previousPins, [
+    ...contributors.map((contributor) => ({ id: contributor.id, login: contributor.login })),
+    ...derived.map((record) => ({ id: record.githubId, login: record.githubLogin })),
+  ]);
+  const isOptedOut = optOutMatcher(optOutList, optOutPins);
+  const waveSource = derived.filter((record) => !isOptedOut(record.githubId, record.githubLogin));
+  const leaderboard = buildContributorLeaderboard(
+    contributors,
+    waveSource,
+    optOutList,
+    githubIndex,
+    optOutPins,
+  );
+
+  return { waveSource, leaderboard, optOutPins };
+}
+
+async function readJson(file, fallback) {
+  try {
+    return JSON.parse(await fs.readFile(file, 'utf-8'));
+  } catch (error) {
+    if (fallback !== undefined && error?.code === 'ENOENT') return fallback;
+    throw error;
+  }
+}
+
+async function writeJson(file, data) {
+  await fs.writeFile(file, `${JSON.stringify(data, null, 2)}\n`, 'utf-8');
 }
 
 async function check() {
-  const waveSource = await readJson(WAVE_SOURCE_FILE);
-  const githubIndex = indexGithubItems(await fetchAllIssuesAndPulls());
+  const [waveSource, optOutList, previousPins, contributors, items] = await Promise.all([
+    readJson(WAVE_SOURCE_FILE),
+    readJson(OPTOUT_FILE),
+    readJson(OPTOUT_IDS_FILE, []),
+    fetchAllContributors(),
+    fetchAllIssuesAndPulls(),
+  ]);
+  const githubIndex = indexGithubItems(items);
 
   const problems = verifyWaveSource(waveSource, githubIndex);
-  const derived = JSON.stringify(deriveWaveParticipation(githubIndex));
-  const stale = derived !== JSON.stringify(waveSource);
+  const expected = regenerate({ contributors, items, optOutList, previousPins });
+  const stale =
+    JSON.stringify(expected.waveSource) !== JSON.stringify(waveSource) ||
+    JSON.stringify(expected.optOutPins) !== JSON.stringify(previousPins);
 
   for (const problem of problems) console.error(`✖ ${problem}`);
   if (stale) {
     console.error(
-      '✖ contributors-wave-source.json differs from GitHub; run pnpm generate:contributors',
+      '✖ contributors-wave-source.json or contributors-optout-ids.json differs from GitHub; ' +
+        'run pnpm generate:contributors',
     );
   }
   if (problems.length > 0 || stale) {
@@ -154,24 +251,26 @@ async function check() {
 }
 
 async function generate() {
-  const optOutList = await readJson(OPTOUT_FILE);
+  const [optOutList, previousPins] = await Promise.all([
+    readJson(OPTOUT_FILE),
+    readJson(OPTOUT_IDS_FILE, []),
+  ]);
 
   console.log('Fetching contributors, issues and pull requests from GitHub API...');
   const [contributors, items] = await Promise.all([
     fetchAllContributors(),
     fetchAllIssuesAndPulls(),
   ]);
-  const githubIndex = indexGithubItems(items);
-  const waveSource = deriveWaveParticipation(githubIndex);
-  const leaderboard = buildContributorLeaderboard(
+  const { waveSource, leaderboard, optOutPins } = regenerate({
     contributors,
-    waveSource,
+    items,
     optOutList,
-    githubIndex,
-  );
+    previousPins,
+  });
 
-  await fs.writeFile(WAVE_SOURCE_FILE, `${JSON.stringify(waveSource, null, 2)}\n`, 'utf-8');
-  await fs.writeFile(OUTPUT_FILE, `${JSON.stringify(leaderboard, null, 2)}\n`, 'utf-8');
+  await writeJson(WAVE_SOURCE_FILE, waveSource);
+  await writeJson(OPTOUT_IDS_FILE, optOutPins);
+  await writeJson(OUTPUT_FILE, leaderboard);
   console.log(
     `Successfully generated contributors.json with ${leaderboard.length} contributors ` +
       `and Wave evidence for ${waveSource.length} GitHub accounts.`,

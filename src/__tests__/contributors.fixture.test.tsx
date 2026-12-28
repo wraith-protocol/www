@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildContributorLeaderboard,
   fetchAllContributors,
+  pinOptOuts,
+  regenerate,
 } from '../../scripts/gen-contributors.mjs';
 import {
   closingReferences,
@@ -14,6 +16,7 @@ import {
   waveOfIssue,
 } from '../../scripts/wave-participation.mjs';
 import contributorsData from '../data/contributors.json';
+import optOutPinsData from '../data/contributors-optout-ids.json';
 import waveSourceData from '../data/contributors-wave-source.json';
 import { ContributorCard, type Contributor } from '../pages/Contributors';
 import fixture from './fixtures/contributors-wave.fixture.json';
@@ -205,6 +208,110 @@ describe('shipped contributor data', () => {
       expect(githubId, contributor.username).toBeGreaterThan(0);
       const expected = sourceById.get(githubId)?.participation.map((entry) => entry.wave) ?? [];
       expect(contributor.waves, contributor.username).toEqual(expected);
+    }
+  });
+});
+
+describe('opt-outs across a GitHub rename', () => {
+  const RENAMED_ID = 202;
+  const contributor = (login: string) => ({
+    id: RENAMED_ID,
+    login,
+    avatar_url: `https://avatars.example/${login}`,
+    html_url: `https://github.example/${login}`,
+    contributions: 4,
+  });
+  const visible = {
+    id: 10137,
+    login: 'ghost',
+    avatar_url: 'https://avatars.example/ghost',
+    html_url: 'https://github.example/ghost',
+    contributions: 9,
+  };
+  const githubItems = (login: string) => [
+    {
+      number: 1,
+      title: '[Wave 9] Validate content',
+      labels: [],
+      state: 'closed',
+      state_reason: 'completed',
+      assignees: [{ id: RENAMED_ID, login }],
+      user: { id: 1, login: 'maintainer' },
+    },
+    {
+      number: 10,
+      title: 'fix: validate content',
+      body: 'Closes #1',
+      labels: [],
+      state: 'closed',
+      user: { id: RENAMED_ID, login },
+      pull_request: { merged_at: '2026-10-02T00:00:00Z' },
+    },
+  ];
+  const run = (
+    login: string,
+    optOutList: string[],
+    previousPins: Array<{ githubId: number; logins: string[] }>,
+  ) =>
+    regenerate({
+      contributors: [visible, contributor(login)],
+      items: githubItems(login),
+      optOutList,
+      previousPins,
+    });
+  const usernames = (result: ReturnType<typeof run>) =>
+    result.leaderboard.map((entry: Contributor) => entry.username);
+
+  it('pins the GitHub ID while the account still uses the opted-out login', () => {
+    const before = run('old-login', ['old-login'], []);
+
+    expect(usernames(before)).toEqual(['ghost']);
+    expect(before.optOutPins).toEqual([{ githubId: RENAMED_ID, logins: ['old-login'] }]);
+    expect(before.waveSource).toEqual([]);
+  });
+
+  it('keeps the profile hidden after a rename when only the new login reaches the API', () => {
+    const before = run('old-login', ['old-login'], []);
+    const after = run('new-login', ['old-login'], before.optOutPins);
+
+    expect(usernames(after)).toEqual(['ghost']);
+    expect(after.waveSource.map((record: WaveRecord) => record.githubId)).not.toContain(RENAMED_ID);
+    expect(after.optOutPins).toEqual([
+      { githubId: RENAMED_ID, logins: ['new-login', 'old-login'] },
+    ]);
+  });
+
+  it('would show the profile again without the pinned ID', () => {
+    const after = run('new-login', ['old-login'], []);
+    expect(usernames(after)).toContain('new-login');
+  });
+
+  it('lets the account back in once its logins leave the opt-out list', () => {
+    const before = run('old-login', ['old-login'], []);
+    const optedBackIn = run('new-login', [], before.optOutPins);
+
+    expect(usernames(optedBackIn)).toEqual(['ghost', 'new-login']);
+    expect(optedBackIn.optOutPins).toEqual([]);
+    expect(optedBackIn.leaderboard[1].waves).toEqual(['Wave 9']);
+  });
+
+  it('pins an opt-out seen only as a PR author in the Wave evidence', () => {
+    const pins = pinOptOuts(['wave-only'], [], [{ id: 77, login: 'Wave-Only' }]);
+    expect(pins).toEqual([{ githubId: 77, logins: ['wave-only'] }]);
+  });
+});
+
+describe('shipped opt-outs', () => {
+  it('keeps every pinned GitHub ID off the leaderboard and out of the Wave source', () => {
+    const pinnedIds = new Set(
+      (optOutPinsData as Array<{ githubId: number }>).map((pin) => pin.githubId),
+    );
+    for (const contributor of contributorsData as Contributor[]) {
+      const githubId = Number(contributor.avatar.match(/\/u\/(\d+)/)?.[1]);
+      expect(pinnedIds.has(githubId), contributor.username).toBe(false);
+    }
+    for (const record of waveSourceData as WaveRecord[]) {
+      expect(pinnedIds.has(record.githubId), record.githubLogin).toBe(false);
     }
   });
 });
