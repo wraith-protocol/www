@@ -78,12 +78,25 @@ export type SitePage = (typeof SITE_PAGES)[number];
 export const VITALS_LOCALES = ['all', 'en', 'es'] as const;
 export type VitalsLocale = (typeof VITALS_LOCALES)[number];
 
+/**
+ * Data provenance describes the origin of a displayed series.
+ * - `'synthetic'`  – values come from `generateRolling30DayData()` fixtures;
+ *   no production telemetry was used.
+ * - `'live'`       – values were observed from real-user browser measurements
+ *   during the current session.
+ * - `'mixed'`      – the most-recent day includes at least one live override
+ *   blended into a synthetic baseline (transitional state).
+ */
+export type DataProvenance = 'synthetic' | 'live' | 'mixed';
+
 export interface DailyMetricPoint {
   date: string; // ISO date format YYYY-MM-DD
   formattedDate: string; // e.g. "Jul 15"
   value: number;
   rating: MetricRating;
   samples: number;
+  /** True when this data point was generated from synthetic fixtures. */
+  isSynthetic: boolean;
 }
 
 export interface MetricSummary {
@@ -94,6 +107,18 @@ export interface MetricSummary {
   targetFormatted: string;
   totalSamples: number;
   dailyPoints: DailyMetricPoint[];
+  /**
+   * Provenance of this summary. 'synthetic' means every data point comes from
+   * development fixtures. 'mixed' means the current day includes live
+   * overrides blended into a synthetic baseline. 'live' is reserved for a
+   * future real-RUM backend.
+   */
+  provenance: DataProvenance;
+  /**
+   * ISO timestamp (ms since epoch) when this summary was computed. Used by
+   * consumers to surface how fresh the data is.
+   */
+  computedAt: number;
 }
 
 /** Per-locale scaling applied to the synthetic RUM fixture so the locale
@@ -198,11 +223,13 @@ export function getVitalsSummary(
   liveOverrides?: { page: string; metric: MetricType; value: number }[],
   locale: VitalsLocale = 'all',
 ): MetricSummary {
+  const computedAt = Date.now();
   const today = new Date();
   const pagesToInclude =
     selectedPage === 'All Pages' ? SITE_PAGES.filter((p) => p !== 'All Pages') : [selectedPage];
 
   const dailyPoints: DailyMetricPoint[] = [];
+  let hasLiveCurrentDay = false;
 
   for (let i = 29; i >= 0; i--) {
     const d = new Date(today);
@@ -212,6 +239,7 @@ export function getVitalsSummary(
 
     let dayValues: number[] = [];
     let daySamples = 0;
+    let pointHasLive = false;
 
     pagesToInclude.forEach((page) => {
       const pageData = HISTORICAL_DATA_STORE[page];
@@ -233,6 +261,8 @@ export function getVitalsSummary(
         ) {
           dayValues.push(override.value);
           daySamples += 1;
+          pointHasLive = true;
+          hasLiveCurrentDay = true;
         }
       });
     }
@@ -252,6 +282,8 @@ export function getVitalsSummary(
       value: dayValue,
       rating: getRating(metric, dayValue),
       samples: daySamples,
+      // A point is synthetic unless it is today's value augmented by a live override
+      isSynthetic: !pointHasLive,
     });
   }
 
@@ -266,6 +298,11 @@ export function getVitalsSummary(
 
   const totalSamples = dailyPoints.reduce((acc, p) => acc + p.samples, 0);
 
+  // Determine provenance at the summary level.
+  // 'mixed' means the current day blends live observations into a synthetic
+  // baseline; every historical day remains synthetic.
+  const provenance: DataProvenance = hasLiveCurrentDay ? 'mixed' : 'synthetic';
+
   return {
     metric,
     p75Value,
@@ -274,5 +311,7 @@ export function getVitalsSummary(
     targetFormatted: METRIC_DEFINITIONS[metric].targetFormatted,
     totalSamples,
     dailyPoints,
+    provenance,
+    computedAt,
   };
 }

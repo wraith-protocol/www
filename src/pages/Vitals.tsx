@@ -10,6 +10,7 @@ import {
   MetricRating,
   VITALS_LOCALES,
   VitalsLocale,
+  DataProvenance,
 } from '../data/vitalsData';
 import { CONVERSION_FIXTURES, INCIDENT_FIXTURES } from '../data/vitalsFixtures';
 
@@ -34,6 +35,42 @@ function getRatingBadge(rating: MetricRating) {
         dotClass: 'bg-error',
       };
   }
+}
+
+/** Renders a compact provenance badge for a data series. */
+function ProvenanceBadge({ provenance }: { provenance: DataProvenance }) {
+  if (provenance === 'live') {
+    return (
+      <span
+        aria-label="Data source: live production measurements"
+        className="inline-flex items-center gap-1.5 border border-tertiary/40 bg-tertiary-10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[1px] text-tertiary"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-tertiary" aria-hidden="true" />
+        LIVE RUM
+      </span>
+    );
+  }
+  if (provenance === 'mixed') {
+    return (
+      <span
+        aria-label="Data source: synthetic fixture baseline with live session data for today"
+        className="inline-flex items-center gap-1.5 border border-outline-variant bg-surface-container px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[1px] text-on-surface-variant"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-on-surface-variant" aria-hidden="true" />
+        MIXED (TODAY LIVE)
+      </span>
+    );
+  }
+  // synthetic
+  return (
+    <span
+      aria-label="Data source: synthetic development fixture — not production telemetry"
+      className="inline-flex items-center gap-1.5 border border-outline-variant/60 bg-surface-container/60 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[1px] text-outline"
+    >
+      <span className="h-1.5 w-1.5 rounded-full bg-outline/60" aria-hidden="true" />
+      SYNTHETIC DATA
+    </span>
+  );
 }
 
 export default function Vitals() {
@@ -130,6 +167,28 @@ export default function Vitals() {
               over rolling 30-day windows. We publish metric percentiles openly to enforce
               performance accountability.
             </p>
+
+            {/* Synthetic-data disclosure banner — visible until a live RUM backend is wired */}
+            <div
+              role="note"
+              aria-label="Data source disclosure"
+              className="flex items-start gap-3 border border-outline-variant/60 bg-surface-container/60 px-4 py-3"
+            >
+              <span
+                className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-outline/60"
+                aria-hidden="true"
+              />
+              <p className="font-mono text-[11px] leading-[1.6] text-on-surface-variant">
+                <strong className="text-on-surface uppercase tracking-[0.5px]">
+                  Synthetic data notice:
+                </strong>{' '}
+                All 30-day history shown on this dashboard is generated from development fixtures (
+                <code className="text-[10px]">generateRolling30DayData</code>), not production
+                telemetry. Live browser measurements recorded in your current session appear only
+                for today's data point when available. Charts, sample counts, and metric cards are
+                labeled accordingly.
+              </p>
+            </div>
           </div>
 
           {/* Metric Overview Cards */}
@@ -159,12 +218,15 @@ export default function Vitals() {
                       <span className="font-mono text-xs font-semibold uppercase tracking-[1.5px] text-outline">
                         {def.name}
                       </span>
-                      <span
-                        className={`inline-flex items-center gap-1.5 border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${badge.colorClass}`}
-                      >
-                        <span className={`h-1.5 w-1.5 rounded-full ${badge.dotClass}`} />
-                        {badge.label}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <ProvenanceBadge provenance={summary.provenance} />
+                        <span
+                          className={`inline-flex items-center gap-1.5 border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${badge.colorClass}`}
+                        >
+                          <span className={`h-1.5 w-1.5 rounded-full ${badge.dotClass}`} />
+                          {badge.label}
+                        </span>
+                      </div>
                     </div>
                     <span className="font-heading text-xs font-medium text-on-surface-variant">
                       {def.fullName}
@@ -183,7 +245,10 @@ export default function Vitals() {
 
                   <div className="flex items-center justify-between border-t border-outline-variant/40 pt-3 font-mono text-[11px] text-outline">
                     <span>Target: {def.targetFormatted}</span>
-                    <span>{summary.totalSamples.toLocaleString()} samples</span>
+                    <span>
+                      {summary.totalSamples.toLocaleString()}{' '}
+                      {summary.provenance === 'synthetic' ? 'synthetic samples' : 'samples'}
+                    </span>
                   </div>
                 </button>
               );
@@ -269,14 +334,22 @@ export default function Vitals() {
                   <span className="text-on-surface font-mono">{selectedPage}</span>
                 </p>
               </div>
-              <div className="flex items-center gap-4 font-mono text-xs text-outline">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-0.5 w-4 bg-primary" /> Daily Value
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-0.5 w-4 bg-[#22c55e] stroke-dasharray-2" /> Target (
-                  {activeDef.targetFormatted})
-                </span>
+              <div className="flex flex-col items-end gap-2">
+                <div className="flex items-center gap-4 font-mono text-xs text-outline">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-0.5 w-4 bg-primary" /> Daily Value
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-0.5 w-4 bg-[#22c55e] stroke-dasharray-2" /> Target (
+                    {activeDef.targetFormatted})
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <ProvenanceBadge provenance={activeSummary.provenance} />
+                  <span className="font-mono text-[10px] text-outline">
+                    computed {new Date(activeSummary.computedAt).toLocaleTimeString()}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -375,6 +448,11 @@ export default function Vitals() {
                     <span>Samples:</span>
                     <span className="text-outline">{hoveredPoint.samples}</span>
                   </div>
+                  <div className="mt-1.5 border-t border-outline-variant/40 pt-1.5">
+                    <ProvenanceBadge
+                      provenance={hoveredPoint.isSynthetic ? 'synthetic' : 'mixed'}
+                    />
+                  </div>
                 </div>
               )}
             </div>
@@ -445,9 +523,12 @@ export default function Vitals() {
                   Last 30 days · overlaid on performance
                 </p>
               </div>
-              <span className="font-mono text-[10px] uppercase tracking-[1.5px] text-outline border border-outline-variant px-2 py-1">
-                {INCIDENT_FIXTURES.length} active
-              </span>
+              <div className="flex items-center gap-2">
+                <ProvenanceBadge provenance="synthetic" />
+                <span className="font-mono text-[10px] uppercase tracking-[1.5px] text-outline border border-outline-variant px-2 py-1">
+                  {INCIDENT_FIXTURES.length} active
+                </span>
+              </div>
             </div>
 
             {INCIDENT_FIXTURES.length === 0 ? (
