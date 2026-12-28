@@ -1,9 +1,359 @@
 [
   {
-    "username": "ghost",
-    "avatar": "https://github.com/ghost.png",
-    "profile": "https://github.com/ghost",
-    "prCount": 10,
-    "waves": ["Wave 1"]
+    "username": "truthixify",
+    "avatar": "https://avatars.githubusercontent.com/u/124162045?v=4",
+    "profile": "https://github.com/truthixify",
+    "prCount": 23,
+    "waves": []
+  },
+  {
+    "username": "Nacho1499",
+    "avatar": "https://avatars.githubusercontent.com/u/122198781?v=4",
+    "profile": "https://github.com/Nacho1499",
+    "prCount": 8,
+    "waves": ["Wave 8", "Wave 9", "Wave 10", "Wave 11", "Wave 12"]
+  },
+  {
+    "username": "code3ks",
+    "avatar": "https://avatars.githubusercontent.com/u/100518068?v=4",
+    "profile": "https://github.com/code3ks",
+    "prCount": 5,
+    "waves": ["Wave 8"]
+  },
+  {
+    "username": "cyberdocs120",
+    "avatar": "https://avatars.githubusercontent.com/u/285192680?v=4",
+    "profile": "https://github.com/cyberdocs120",
+    "prCount": 4,
+    "waves": ["Wave 10"]
+  },
+  {
+    "username": "Adedoyinjr",
+    "avatar": "https://avatars.githubusercontent.com/u/110180947?v=4",
+    "profile": "https://github.com/Adedoyinjr",
+    "prCount": 3,
+    "waves": ["Wave 8", "Wave 9"]
+  },
+  {
+    "username": "Escelit",
+    "avatar": "https://avatars.githubusercontent.com/u/162865041?v=4",
+    "profile": "https://github.com/Escelit",
+    "prCount": 3,
+    "waves": ["Wave 8"]
+  },
+  {
+    "username": "Peolite1",
+    "avatar": "https://avatars.githubusercontent.com/u/221167260?v=4",
+    "profile": "https://github.com/Peolite1",
+    "prCount": 3,
+    "waves": ["Wave 8", "Wave 11"]
+  },
+  {
+    "username": "AI-product-hao",
+    "avatar": "https://avatars.githubusercontent.com/u/237903986?v=4",
+    "profile": "https://github.com/AI-product-hao",
+    "prCount": 2,
+    "waves": ["Wave 11"]
+  },
+  {
+    "username": "beulah7717108-eng",
+    "avatar": "https://avatars.githubusercontent.com/u/308718141?v=4",
+    "profile": "https://github.com/beulah7717108-eng",
+    "prCount": 2,
+    "waves": ["Wave 9"]
+  },
+  {
+    "username": "Dubemtopsite",
+    "avatar": "https://avatars.githubusercontent.com/u/31639636?v=4",
+    "profile": "https://github.com/Dubemtopsite",
+    "prCount": 2,
+    "waves": []
+  },
+  {
+    "username": "GuidoSV7",
+    "avatar": "https://avatars.githubusercontent.com/u/81344239?v=4",
+    "profile": "https://github.com/GuidoSV7",
+    "prCount": 2,
+    "waves": ["Wave 12"]
+  },
+  {
+    "username": "Hollujay",
+    "avatar": "https://avatars.githubusercontent.com/u/165713167?v=4",
+    "profile": "https://github.com/Hollujay",
+    "prCount": 2,
+    "waves": []
+  },
+  {
+    "username": "JoaquinSkorg",
+    "avatar": "https://avatars.githubusercontent.com/u/140885012?v=4",
+    "profile": "https://github.com/JoaquinSkorg",
+    "prCount": 2,
+    "waves": []
+  },
+  {
+    "username": "Moonwalker-rgb",
+    "avatar": "https://avatars.githubusercontent.com/u/279980176?v=4",
+    "profile": "https://github.com/Moonwalker-rgb",
+    "prCount": 2,
+    "waves": ["Wave 9"]
+  },
+  {
+    "username": "Mubking-dev",
+    "avatar": "https://avatars.githubusercontent.com/u/139050846?v=4",
+    "profile": "https://github.com/Mubking-dev",
+    "prCount": 2,
+    "waves": []
+  },
+  {
+    "username": "NguvuMikono",
+    "avatar": "https://avatars.githubusercontent.com/u/267354895?v=4",
+    "profile": "https://github.com/NguvuMikono",
+    "prCount": 2,
+    "waves": []
+  },
+  {
+    "username": "odarome132",
+    "avatar": "https://avatars.githubusercontent.com/u/297135347?v=4",
+    "profile": "https://github.com/odarome132",
+    "prCount": 2,
+    "waves": []
+  },
+  {
+    "username": "pharwasz",
+    "avatar": "https://avatars.githubusercontent.com/u/44247796?v=4",
+    "profile": "https://github.com/pharwasz",
+    "prCount": 2,
+    "waves": []
+  },
+  {
+    "username": "0dillon",
+    "avatar": "https://avatars.githubusercontent.com/u/218941616?v=4",
+    "profile": "https://github.com/0dillon",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "amosleoamadi",
+    "avatar": "https://avatars.githubusercontent.com/u/222886357?v=4",
+    "profile": "https://github.com/amosleoamadi",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "aratass",
+    "avatar": "https://avatars.githubusercontent.com/u/106035711?v=4",
+    "profile": "https://github.com/aratass",
+    "prCount": 1,
+    "waves": ["Wave 10"]
+  },
+  {
+    "username": "aristotle224",
+    "avatar": "https://avatars.githubusercontent.com/u/300070865?v=4",
+    "profile": "https://github.com/aristotle224",
+    "prCount": 1,
+    "waves": ["Wave 9"]
+  },
+  {
+    "username": "bfernando",
+    "avatar": "https://avatars.githubusercontent.com/u/8400449?v=4",
+    "profile": "https://github.com/bfernando",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "blazesgl",
+    "avatar": "https://avatars.githubusercontent.com/u/210756777?v=4",
+    "profile": "https://github.com/blazesgl",
+    "prCount": 1,
+    "waves": ["Wave 8"]
+  },
+  {
+    "username": "carelessdept",
+    "avatar": "https://avatars.githubusercontent.com/u/336442357?v=4",
+    "profile": "https://github.com/carelessdept",
+    "prCount": 1,
+    "waves": ["Wave 10"]
+  },
+  {
+    "username": "cybermax4200",
+    "avatar": "https://avatars.githubusercontent.com/u/268756114?v=4",
+    "profile": "https://github.com/cybermax4200",
+    "prCount": 1,
+    "waves": ["Wave 9"]
+  },
+  {
+    "username": "deborahamoni0-prog",
+    "avatar": "https://avatars.githubusercontent.com/u/238513106?v=4",
+    "profile": "https://github.com/deborahamoni0-prog",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "driftsorbit",
+    "avatar": "https://avatars.githubusercontent.com/u/285812415?v=4",
+    "profile": "https://github.com/driftsorbit",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "Ejirowebfi",
+    "avatar": "https://avatars.githubusercontent.com/u/259092434?v=4",
+    "profile": "https://github.com/Ejirowebfi",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "enochakinbode",
+    "avatar": "https://avatars.githubusercontent.com/u/97347626?v=4",
+    "profile": "https://github.com/enochakinbode",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "fj555",
+    "avatar": "https://avatars.githubusercontent.com/u/307300612?v=4",
+    "profile": "https://github.com/fj555",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "francescomaturo",
+    "avatar": "https://avatars.githubusercontent.com/u/241842474?v=4",
+    "profile": "https://github.com/francescomaturo",
+    "prCount": 1,
+    "waves": ["Wave 12"]
+  },
+  {
+    "username": "GauravKarakoti",
+    "avatar": "https://avatars.githubusercontent.com/u/180496085?v=4",
+    "profile": "https://github.com/GauravKarakoti",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "gbengaeben",
+    "avatar": "https://avatars.githubusercontent.com/u/248891549?v=4",
+    "profile": "https://github.com/gbengaeben",
+    "prCount": 1,
+    "waves": ["Wave 10"]
+  },
+  {
+    "username": "HUN-sp",
+    "avatar": "https://avatars.githubusercontent.com/u/147031659?v=4",
+    "profile": "https://github.com/HUN-sp",
+    "prCount": 1,
+    "waves": ["Wave 11"]
+  },
+  {
+    "username": "jdegen808",
+    "avatar": "https://avatars.githubusercontent.com/u/356288435?v=4",
+    "profile": "https://github.com/jdegen808",
+    "prCount": 1,
+    "waves": ["Wave 12"]
+  },
+  {
+    "username": "khoap1220-hue",
+    "avatar": "https://avatars.githubusercontent.com/u/233728558?v=4",
+    "profile": "https://github.com/khoap1220-hue",
+    "prCount": 1,
+    "waves": ["Wave 11"]
+  },
+  {
+    "username": "midenotch",
+    "avatar": "https://avatars.githubusercontent.com/u/125803339?v=4",
+    "profile": "https://github.com/midenotch",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "MorsH14",
+    "avatar": "https://avatars.githubusercontent.com/u/149718499?v=4",
+    "profile": "https://github.com/MorsH14",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "mspotless",
+    "avatar": "https://avatars.githubusercontent.com/u/148257079?v=4",
+    "profile": "https://github.com/mspotless",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "MyouzzZ",
+    "avatar": "https://avatars.githubusercontent.com/u/200975354?v=4",
+    "profile": "https://github.com/MyouzzZ",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "odinakaikpa375-ship-it",
+    "avatar": "https://avatars.githubusercontent.com/u/306623960?v=4",
+    "profile": "https://github.com/odinakaikpa375-ship-it",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "ogundeleoluwaferanmi35",
+    "avatar": "https://avatars.githubusercontent.com/u/264365839?v=4",
+    "profile": "https://github.com/ogundeleoluwaferanmi35",
+    "prCount": 1,
+    "waves": ["Wave 8"]
+  },
+  {
+    "username": "olalois",
+    "avatar": "https://avatars.githubusercontent.com/u/142523986?v=4",
+    "profile": "https://github.com/olalois",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "ositaemmanuel653-netizen",
+    "avatar": "https://avatars.githubusercontent.com/u/288389696?v=4",
+    "profile": "https://github.com/ositaemmanuel653-netizen",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "Promazin",
+    "avatar": "https://avatars.githubusercontent.com/u/310111199?v=4",
+    "profile": "https://github.com/Promazin",
+    "prCount": 1,
+    "waves": ["Wave 10"]
+  },
+  {
+    "username": "ranvirjrj-beep",
+    "avatar": "https://avatars.githubusercontent.com/u/298732022?v=4",
+    "profile": "https://github.com/ranvirjrj-beep",
+    "prCount": 1,
+    "waves": ["Wave 8"]
+  },
+  {
+    "username": "Shecodes174",
+    "avatar": "https://avatars.githubusercontent.com/u/278310907?v=4",
+    "profile": "https://github.com/Shecodes174",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "theo372001",
+    "avatar": "https://avatars.githubusercontent.com/u/217126429?v=4",
+    "profile": "https://github.com/theo372001",
+    "prCount": 1,
+    "waves": []
+  },
+  {
+    "username": "vicistar-star",
+    "avatar": "https://avatars.githubusercontent.com/u/279370193?v=4",
+    "profile": "https://github.com/vicistar-star",
+    "prCount": 1,
+    "waves": ["Wave 10"]
+  },
+  {
+    "username": "xx7412421-cloud",
+    "avatar": "https://avatars.githubusercontent.com/u/281508800?v=4",
+    "profile": "https://github.com/xx7412421-cloud",
+    "prCount": 1,
+    "waves": []
   }
 ]

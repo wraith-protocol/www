@@ -1,0 +1,248 @@
+{
+  "githubItems": [
+    {
+      "number": 1,
+      "title": "Security page",
+      "labels": [{ "name": "Stellar Wave" }, { "name": "wave-8" }],
+      "state": "closed",
+      "state_reason": "completed",
+      "assignees": [{ "id": 10137, "login": "ghost" }],
+      "user": { "id": 1, "login": "maintainer" }
+    },
+    {
+      "number": 2,
+      "title": "[Wave 9] Validate content",
+      "labels": [{ "name": "Stellar Wave" }],
+      "state": "closed",
+      "state_reason": "completed",
+      "assignees": [{ "id": 202, "login": "renamed-old" }],
+      "user": { "id": 1, "login": "maintainer" }
+    },
+    {
+      "number": 3,
+      "title": "[Wave 8] Abandoned task",
+      "labels": [],
+      "state": "closed",
+      "state_reason": "not_planned",
+      "assignees": [{ "id": 404, "login": "no-source" }],
+      "user": { "id": 1, "login": "maintainer" }
+    },
+    {
+      "number": 4,
+      "title": "[Wave 11] Unmerged work",
+      "labels": [{ "name": "Wave 11" }],
+      "state": "closed",
+      "state_reason": "completed",
+      "assignees": [{ "id": 404, "login": "no-source" }],
+      "user": { "id": 1, "login": "maintainer" }
+    },
+    {
+      "number": 5,
+      "title": "[Wave 12] Merged by someone else",
+      "labels": [{ "name": "Wave 12" }],
+      "state": "closed",
+      "state_reason": "completed",
+      "assignees": [{ "id": 404, "login": "no-source" }],
+      "user": { "id": 1, "login": "maintainer" }
+    },
+    {
+      "number": 6,
+      "title": "[Wave 12] Only mentioned",
+      "labels": [{ "name": "Wave 12" }],
+      "state": "closed",
+      "state_reason": "completed",
+      "assignees": [{ "id": 404, "login": "no-source" }],
+      "user": { "id": 1, "login": "maintainer" }
+    },
+    {
+      "number": 7,
+      "title": "[Wave 12] Still open",
+      "labels": [{ "name": "Wave 12" }],
+      "state": "open",
+      "state_reason": null,
+      "assignees": [{ "id": 404, "login": "no-source" }],
+      "user": { "id": 1, "login": "maintainer" }
+    },
+    {
+      "number": 10,
+      "title": "feat: security page",
+      "body": "Closes #1",
+      "labels": [],
+      "state": "closed",
+      "user": { "id": 10137, "login": "ghost" },
+      "pull_request": { "merged_at": "2026-10-01T00:00:00Z" }
+    },
+    {
+      "number": 11,
+      "title": "fix: validate content",
+      "body": "Fixes wraith-protocol/www#2",
+      "labels": [],
+      "state": "closed",
+      "user": { "id": 202, "login": "renamed-new" },
+      "pull_request": { "merged_at": "2026-10-02T00:00:00Z" }
+    },
+    {
+      "number": 12,
+      "title": "feat: abandoned task",
+      "body": "Closes #3",
+      "labels": [],
+      "state": "closed",
+      "user": { "id": 404, "login": "no-source" },
+      "pull_request": { "merged_at": "2026-10-03T00:00:00Z" }
+    },
+    {
+      "number": 13,
+      "title": "feat: unmerged work",
+      "body": "Closes #4",
+      "labels": [],
+      "state": "closed",
+      "user": { "id": 404, "login": "no-source" },
+      "pull_request": { "merged_at": null }
+    },
+    {
+      "number": 14,
+      "title": "feat: merged by someone else",
+      "body": "Resolves https://github.com/wraith-protocol/www/issues/5",
+      "labels": [],
+      "state": "closed",
+      "user": { "id": 202, "login": "renamed-new" },
+      "pull_request": { "merged_at": "2026-10-04T00:00:00Z" }
+    },
+    {
+      "number": 15,
+      "title": "feat: only mentioned",
+      "body": "Related to #6",
+      "labels": [],
+      "state": "closed",
+      "user": { "id": 404, "login": "no-source" },
+      "pull_request": { "merged_at": "2026-10-05T00:00:00Z" }
+    }
+  ],
+  "waveSource": [
+    {
+      "githubId": 10137,
+      "githubLogin": "ghost",
+      "participation": [
+        {
+          "wave": "Wave 8",
+          "evidence": [
+            {
+              "issue": "https://github.com/wraith-protocol/www/issues/1",
+              "pullRequest": "https://github.com/wraith-protocol/www/pull/10"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "githubId": 202,
+      "githubLogin": "renamed-old",
+      "participation": [
+        {
+          "wave": "Wave 9",
+          "evidence": [
+            {
+              "issue": "https://github.com/wraith-protocol/www/issues/2",
+              "pullRequest": "https://github.com/wraith-protocol/www/pull/11"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "githubId": 404,
+      "githubLogin": "no-source",
+      "participation": [
+        {
+          "wave": "Wave 8",
+          "evidence": [
+            {
+              "issue": "https://github.com/wraith-protocol/www/issues/3",
+              "pullRequest": "https://github.com/wraith-protocol/www/pull/12"
+            }
+          ]
+        },
+        {
+          "wave": "Wave 9",
+          "evidence": [
+            {
+              "issue": "https://github.com/wraith-protocol/www/issues/2",
+              "pullRequest": "https://github.com/wraith-protocol/www/pull/11"
+            }
+          ]
+        },
+        {
+          "wave": "Wave 10",
+          "evidence": [
+            {
+              "issue": "https://github.com/wraith-protocol/www/issues/1",
+              "pullRequest": "https://github.com/wraith-protocol/www/pull/10"
+            }
+          ]
+        },
+        {
+          "wave": "Wave 11",
+          "evidence": [
+            {
+              "issue": "https://github.com/wraith-protocol/www/issues/4",
+              "pullRequest": "https://github.com/wraith-protocol/www/pull/13"
+            }
+          ]
+        },
+        {
+          "wave": "Wave 12",
+          "evidence": [
+            {
+              "issue": "https://github.com/wraith-protocol/www/issues/5",
+              "pullRequest": "https://github.com/wraith-protocol/www/pull/14"
+            },
+            {
+              "issue": "https://github.com/wraith-protocol/www/issues/6",
+              "pullRequest": "https://github.com/wraith-protocol/www/pull/15"
+            },
+            {
+              "issue": "https://github.com/wraith-protocol/www/issues/7",
+              "pullRequest": "https://github.com/wraith-protocol/www/pull/15"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "optOut": ["opted-out"],
+  "pages": [
+    [
+      {
+        "id": 10137,
+        "login": "ghost",
+        "avatar_url": "https://avatars.example/ghost",
+        "html_url": "https://github.example/ghost",
+        "contributions": 10
+      },
+      {
+        "id": 202,
+        "login": "renamed-new",
+        "avatar_url": "https://avatars.example/renamed-new",
+        "html_url": "https://github.example/renamed-new",
+        "contributions": 5
+      },
+      {
+        "id": 303,
+        "login": "OPTED-OUT",
+        "avatar_url": "https://avatars.example/opted-out",
+        "html_url": "https://github.example/opted-out",
+        "contributions": 3
+      }
+    ],
+    [
+      {
+        "id": 404,
+        "login": "no-source",
+        "avatar_url": "https://avatars.example/no-source",
+        "html_url": "https://github.example/no-source",
+        "contributions": 1
+      }
+    ]
+  ],
+  "nextUrl": "https://api.github.example/contributors?page=2"
+}

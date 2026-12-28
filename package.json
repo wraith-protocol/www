@@ -10,6 +10,8 @@
     "generate:sdk-size": "node scripts/check-sdk-size.mjs --write",
     "og:generate": "tsx scripts/og.ts",
     "generate:sitemap": "tsx scripts/sitemap.ts",
+    "generate:contributors": "node scripts/gen-contributors.mjs",
+    "check:contributors": "node scripts/gen-contributors.mjs --check",
     "check:sitemap": "tsx scripts/sitemap.ts --check",
     "preview": "vite preview",
     "preview:functions": "node --import tsx scripts/preview-server.ts",

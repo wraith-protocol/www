@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { trackOutbound } from '../utils/track';
 import contributorsData from '../data/contributors.json';
 
-interface Contributor {
+export interface Contributor {
   username: string;
   avatar: string;
   profile: string;
@@ -35,6 +35,40 @@ function ContributorAvatar({ username, avatar }: { username: string; avatar: str
       onError={() => setFailed(true)}
       className="mr-5 h-16 w-16 shrink-0 border border-outline-variant bg-surface-container object-cover transition-colors group-hover:border-primary"
     />
+  );
+}
+
+export function ContributorCard({ contributor }: { contributor: Contributor }) {
+  return (
+    <a
+      href={contributor.profile}
+      target="_blank"
+      onClick={trackOutbound('github')}
+      rel="noopener noreferrer"
+      className="flex items-center p-6 bg-surface-container border border-outline-variant hover:border-primary transition-colors group"
+    >
+      <ContributorAvatar username={contributor.username} avatar={contributor.avatar} />
+      <div>
+        <h2 className="text-xl font-semibold text-on-surface group-hover:text-primary transition-colors">
+          {contributor.username}
+        </h2>
+        <p className="text-sm text-on-surface-variant mt-1">
+          <span className="font-semibold text-on-surface">{contributor.prCount}</span> Contributions
+        </p>
+        {contributor.waves.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {contributor.waves.map((wave) => (
+              <span
+                key={wave}
+                className="text-xs px-2.5 py-1 bg-surface-bright text-primary border border-outline-variant"
+              >
+                {wave}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </a>
   );
 }
 
@@ -71,37 +105,7 @@ export default function Contributors() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {contributors.map((contributor) => (
-          <a
-            key={contributor.username}
-            href={contributor.profile}
-            target="_blank"
-            onClick={trackOutbound('github')}
-            rel="noopener noreferrer"
-            className="flex items-center p-6 bg-surface-container border border-outline-variant hover:border-primary transition-colors group"
-          >
-            <ContributorAvatar username={contributor.username} avatar={contributor.avatar} />
-            <div>
-              <h2 className="text-xl font-semibold text-on-surface group-hover:text-primary transition-colors">
-                {contributor.username}
-              </h2>
-              <p className="text-sm text-on-surface-variant mt-1">
-                <span className="font-semibold text-on-surface">{contributor.prCount}</span>{' '}
-                Contributions
-              </p>
-              {contributor.waves && contributor.waves.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {contributor.waves.map((wave) => (
-                    <span
-                      key={wave}
-                      className="text-xs px-2.5 py-1 bg-surface-bright text-primary border border-outline-variant"
-                    >
-                      {wave}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          </a>
+          <ContributorCard key={contributor.username} contributor={contributor} />
         ))}
         {contributors.length === 0 && (
           <div className="col-span-full text-center text-on-surface-variant py-12">
